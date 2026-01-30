@@ -10,6 +10,7 @@ A feature-rich command-line chat application built with Python, LangChain, and L
   - **Selective History**: Interactively pick and choose which messages to include
 
 - **LiteLLM Integration**: Works with 100+ LLM providers (OpenAI, Anthropic, Cohere, etc.)
+- **Built-in Time & Calendar Tools**: Assistant can access real-time date/time information and perform calendar calculations
 - **Persistent History**: Automatically saves conversation history to a local file
 - **Interactive Commands**: Built-in commands for managing chat and history
 - **System Prompts**: Customize assistant behavior with system prompts
@@ -57,6 +58,9 @@ python chat.py --model claude-3-opus-20240229
 
 # Add a system prompt
 python chat.py --system "You are a helpful Python expert"
+
+# Disable tools
+python chat.py --no-tools
 
 # Combine options
 python chat.py --mode selective --model gpt-4 --system "You are a code reviewer"
@@ -107,6 +111,66 @@ python chat.py --mode selective
 # - Press Enter for no history
 ```
 
+## Built-in Time & Calendar Tools
+
+The assistant has access to powerful time and calendar tools that it can use automatically when needed:
+
+### Available Tools
+
+1. **get_current_time(timezone)** - Get the current time in any timezone
+   - Example: "What time is it in Tokyo?"
+   - Example: "Show me the current time in Europe/London"
+
+2. **get_date_info(date)** - Get detailed information about any date
+   - Example: "What day of the week was January 1, 2024?"
+   - Example: "Tell me about today's date"
+
+3. **calculate_date_difference(start_date, end_date)** - Calculate days between two dates
+   - Example: "How many days between 2024-01-01 and 2024-12-31?"
+   - Example: "Calculate the difference between today and my birthday"
+
+4. **get_calendar_month(year, month)** - Display a calendar for any month
+   - Example: "Show me the calendar for March 2024"
+   - Example: "Display this month's calendar"
+
+5. **add_days_to_date(date, days)** - Add or subtract days from a date
+   - Example: "What date is 30 days from now?"
+   - Example: "What was the date 7 days before 2024-01-15?"
+
+### Using Tools
+
+Tools are **enabled by default**. The assistant will automatically use them when appropriate based on your questions.
+
+```bash
+# With tools enabled (default)
+python chat.py
+
+# Disable tools if not needed
+python chat.py --no-tools
+```
+
+### Example Conversation with Tools
+
+```
+You: What time is it in New York right now?
+Assistant: [Uses get_current_time tool]
+Current time in America/New_York: 2024-01-29 14:30:45 EST
+
+You: How many days until March 15, 2024?
+Assistant: [Uses calculate_date_difference tool]
+There are 46 days between today and March 15, 2024.
+
+You: Show me the calendar for February 2024
+Assistant: [Uses get_calendar_month tool]
+   February 2024
+Mo Tu We Th Fr Sa Su
+          1  2  3  4
+ 5  6  7  8  9 10 11
+12 13 14 15 16 17 18
+19 20 21 22 23 24 25
+26 27 28 29
+```
+
 ## Interactive Commands
 
 While chatting, you can use these commands:
@@ -130,6 +194,17 @@ python chat.py --mode none --model gpt-3.5-turbo
 ### Example 3: Selective Context Management
 ```bash
 python chat.py --mode selective --model claude-3-sonnet-20240229
+```
+
+### Example 4: With Time Tools
+```bash
+python chat.py --model gpt-4
+# Then ask: "What time is it in different timezones?" or "Show me next month's calendar"
+```
+
+### Example 5: Without Tools
+```bash
+python chat.py --no-tools --model gpt-3.5-turbo
 ```
 
 ## Supported Models

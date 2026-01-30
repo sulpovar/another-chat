@@ -8,16 +8,164 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime
+import calendar
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Dict
+from zoneinfo import ZoneInfo
 
 from langchain_community.chat_models import ChatLiteLLM
 from langchain.schema import HumanMessage, AIMessage, SystemMessage
+from langchain.agents import AgentExecutor, create_tool_calling_agent
+from langchain.tools import tool
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from dotenv import load_dotenv
 
 # Load environment variables
 load_dotenv()
+
+
+# ============================================================================
+# TIME AND CALENDAR TOOLS
+# ============================================================================
+
+@tool
+def get_current_time(timezone: str = "UTC") -> str:
+    """
+    Get the current time in a specified timezone.
+
+    Args:
+        timezone: Timezone name (e.g., 'UTC', 'America/New_York', 'Europe/London', 'Asia/Tokyo')
+
+    Returns:
+        Current time as a formatted string
+    """
+    try:
+        tz = ZoneInfo(timezone)
+        current_time = datetime.now(tz)
+        return f"Current time in {timezone}: {current_time.strftime('%Y-%m-%d %H:%M:%S %Z')}"
+    except Exception as e:
+        return f"Error getting time for timezone '{timezone}': {str(e)}"
+
+
+@tool
+def get_date_info(date_str: str = None) -> str:
+    """
+    Get detailed information about a specific date or today.
+
+    Args:
+        date_str: Date in format 'YYYY-MM-DD' (e.g., '2024-12-25'). If not provided, uses today.
+
+    Returns:
+        Information about the date including day of week, week number, etc.
+    """
+    try:
+        if date_str:
+            date_obj = datetime.strptime(date_str, "%Y-%m-%d")
+        else:
+            date_obj = datetime.now()
+
+        day_name = date_obj.strftime("%A")
+        month_name = date_obj.strftime("%B")
+        week_number = date_obj.isocalendar()[1]
+        day_of_year = date_obj.timetuple().tm_yday
+
+        info = f"""Date Information for {date_obj.strftime('%Y-%m-%d')}:
+- Day: {day_name}
+- Month: {month_name}
+- Week of year: {week_number}
+- Day of year: {day_of_year}
+- Is weekend: {'Yes' if date_obj.weekday() >= 5 else 'No'}"""
+
+        return info
+    except Exception as e:
+        return f"Error parsing date: {str(e)}"
+
+
+@tool
+def calculate_date_difference(start_date: str, end_date: str) -> str:
+    """
+    Calculate the difference between two dates.
+
+    Args:
+        start_date: Start date in format 'YYYY-MM-DD'
+        end_date: End date in format 'YYYY-MM-DD'
+
+    Returns:
+        Number of days between the two dates
+    """
+    try:
+        start = datetime.strptime(start_date, "%Y-%m-%d")
+        end = datetime.strptime(end_date, "%Y-%m-%d")
+
+        difference = end - start
+        days = difference.days
+
+        weeks = days // 7
+        remaining_days = days % 7
+
+        result = f"Difference between {start_date} and {end_date}:\n"
+        result += f"- Total days: {days}\n"
+        result += f"- Weeks and days: {weeks} weeks and {remaining_days} days"
+
+        return result
+    except Exception as e:
+        return f"Error calculating date difference: {str(e)}"
+
+
+@tool
+def get_calendar_month(year: int = None, month: int = None) -> str:
+    """
+    Display a calendar for a specific month.
+
+    Args:
+        year: Year (e.g., 2024). If not provided, uses current year.
+        month: Month (1-12). If not provided, uses current month.
+
+    Returns:
+        Calendar view of the specified month
+    """
+    try:
+        if year is None or month is None:
+            now = datetime.now()
+            year = year or now.year
+            month = month or now.month
+
+        cal = calendar.month(year, month)
+        return f"Calendar for {calendar.month_name[month]} {year}:\n\n{cal}"
+    except Exception as e:
+        return f"Error generating calendar: {str(e)}"
+
+
+@tool
+def add_days_to_date(date_str: str, days: int) -> str:
+    """
+    Add or subtract days from a given date.
+
+    Args:
+        date_str: Starting date in format 'YYYY-MM-DD'
+        days: Number of days to add (positive) or subtract (negative)
+
+    Returns:
+        The resulting date
+    """
+    try:
+        start_date = datetime.strptime(date_str, "%Y-%m-%d")
+        result_date = start_date + timedelta(days=days)
+
+        return f"Date after {'adding' if days >= 0 else 'subtracting'} {abs(days)} days from {date_str}: {result_date.strftime('%Y-%m-%d')} ({result_date.strftime('%A')})"
+    except Exception as e:
+        return f"Error calculating new date: {str(e)}"
+
+
+# List of all available tools
+AVAILABLE_TOOLS = [
+    get_current_time,
+    get_date_info,
+    calculate_date_difference,
+    get_calendar_month,
+    add_days_to_date,
+]
 
 
 class ChatHistory:
@@ -158,7 +306,7 @@ def convert_to_langchain_messages(messages: List[Dict]):
     return langchain_messages
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None):
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True):
     """Main chat loop with specified history mode."""
 
     # Initialize chat model with LiteLLM
@@ -170,6 +318,26 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
         print("For OpenAI: export OPENAI_API_KEY='your-key'")
         print("For Anthropic: export ANTHROPIC_API_KEY='your-key'")
         sys.exit(1)
+
+    # Create agent with tools if enabled
+    agent_executor = None
+    if enable_tools:
+        try:
+            # Create prompt template
+            prompt = ChatPromptTemplate.from_messages([
+                ("system", system_prompt or "You are a helpful assistant with access to time and calendar tools."),
+                MessagesPlaceholder(variable_name="chat_history", optional=True),
+                ("human", "{input}"),
+                MessagesPlaceholder(variable_name="agent_scratchpad"),
+            ])
+
+            # Create agent
+            agent = create_tool_calling_agent(llm, AVAILABLE_TOOLS, prompt)
+            agent_executor = AgentExecutor(agent=agent, tools=AVAILABLE_TOOLS, verbose=False)
+        except Exception as e:
+            print(f"Warning: Could not initialize tools: {e}")
+            print("Continuing without tool support.\n")
+            enable_tools = False
 
     # Initialize history
     history = ChatHistory()
@@ -184,6 +352,9 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     print("=" * 80)
     print(f"History Mode: {history_mode.upper()}")
     print(f"Model: {model}")
+    print(f"Tools Enabled: {'Yes' if enable_tools else 'No'}")
+    if enable_tools:
+        print(f"Available Tools: {len(AVAILABLE_TOOLS)} (time & calendar functions)")
     print("\nCommands:")
     print("  /exit or /quit - Exit the chat")
     print("  /clear - Clear chat history")
@@ -224,27 +395,39 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
                 display_history(history)
                 continue
 
-            # Build message context based on history mode
-            messages = system_messages.copy()
-
-            if history_mode == "full":
-                # Include all previous messages
-                messages.extend(convert_to_langchain_messages(history.get_messages()))
-            elif history_mode == "selective":
-                # Include only selected messages
-                messages.extend(convert_to_langchain_messages(selected_history))
-            # For "none" mode, no history is added
-
-            # Add current user message
-            messages.append(HumanMessage(content=user_input))
-
             # Get AI response
             print("\nAssistant: ", end="", flush=True)
 
             try:
-                response = llm.invoke(messages)
-                assistant_message = response.content
-                print(assistant_message + "\n")
+                if enable_tools and agent_executor:
+                    # Build chat history for agent
+                    chat_history = []
+                    if history_mode == "full":
+                        chat_history = convert_to_langchain_messages(history.get_messages())
+                    elif history_mode == "selective":
+                        chat_history = convert_to_langchain_messages(selected_history)
+
+                    # Use agent executor with tools
+                    result = agent_executor.invoke({
+                        "input": user_input,
+                        "chat_history": chat_history
+                    })
+                    assistant_message = result["output"]
+                    print(assistant_message + "\n")
+                else:
+                    # Use direct LLM call without tools
+                    messages = system_messages.copy()
+
+                    if history_mode == "full":
+                        messages.extend(convert_to_langchain_messages(history.get_messages()))
+                    elif history_mode == "selective":
+                        messages.extend(convert_to_langchain_messages(selected_history))
+
+                    messages.append(HumanMessage(content=user_input))
+
+                    response = llm.invoke(messages)
+                    assistant_message = response.content
+                    print(assistant_message + "\n")
 
                 # Save to history
                 history.add_message("user", user_input)
@@ -282,10 +465,20 @@ History Modes:
   none       - Send only the current message (no history)
   selective  - Interactively choose which messages to include in context
 
+Built-in Tools:
+  The assistant has access to time and calendar tools including:
+  - get_current_time: Get current time in any timezone
+  - get_date_info: Get details about any date
+  - calculate_date_difference: Calculate days between dates
+  - get_calendar_month: Display calendar for any month
+  - add_days_to_date: Add/subtract days from a date
+
 Examples:
   python chat.py --mode full
   python chat.py --mode none --model gpt-4
   python chat.py --mode selective --system "You are a helpful coding assistant"
+  python chat.py --model claude-sonnet-4-5-20250929
+  python chat.py --no-tools  # Disable tools
         """
     )
 
@@ -313,6 +506,12 @@ Examples:
         help="Clear chat history before starting"
     )
 
+    parser.add_argument(
+        "--no-tools",
+        action="store_true",
+        help="Disable time and calendar tools"
+    )
+
     args = parser.parse_args()
 
     # Clear history if requested
@@ -325,7 +524,8 @@ Examples:
     chat_loop(
         history_mode=args.mode,
         model=args.model,
-        system_prompt=args.system
+        system_prompt=args.system,
+        enable_tools=not args.no_tools
     )
 
 
