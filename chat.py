@@ -2,6 +2,11 @@
 """
 CLI-based chat application with configurable history modes.
 Supports full history, no history, or selective history options.
+
+LangSmith Integration:
+  - Automatic tracing when LANGCHAIN_TRACING_V2=true is set in environment
+  - Sign up at https://smith.langchain.com to get your API key
+  - No code changes needed - just set environment variables
 """
 
 import argparse
@@ -14,7 +19,7 @@ from pathlib import Path
 from typing import List, Dict
 from zoneinfo import ZoneInfo
 
-from langchain_community.chat_models import ChatLiteLLM
+from langchain_litellm import ChatLiteLLM
 from langchain.schema import HumanMessage, AIMessage, SystemMessage
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain.tools import tool
@@ -355,6 +360,15 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     print(f"Tools Enabled: {'Yes' if enable_tools else 'No'}")
     if enable_tools:
         print(f"Available Tools: {len(AVAILABLE_TOOLS)} (time & calendar functions)")
+
+    # Check if LangSmith tracing is enabled
+    langsmith_enabled = os.getenv("LANGCHAIN_TRACING_V2", "false").lower() == "true"
+    langsmith_project = os.getenv("LANGCHAIN_PROJECT", "default")
+    if langsmith_enabled:
+        print(f"LangSmith Tracing: Enabled (Project: {langsmith_project})")
+    else:
+        print("LangSmith Tracing: Disabled")
+
     print("\nCommands:")
     print("  /exit or /quit - Exit the chat")
     print("  /clear - Clear chat history")

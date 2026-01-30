@@ -1,6 +1,7 @@
 langchain
 langchain-community
 langchain-core
+langchain-litellm
 litellm
 python-dotenv
 tzdata

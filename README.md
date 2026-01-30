@@ -17,12 +17,19 @@ A feature-rich command-line chat application built with Python, LangChain, and L
 
 ## Installation
 
-1. Install dependencies:
+### Requirements
+
+- Python 3.9 or higher
+- Recommended: Python 3.11+ for better SSL/TLS support
+
+### Steps
+
+1. **Install dependencies:**
 ```bash
 pip install -r requirements.txt
 ```
 
-2. Set up your API key(s) in environment variables:
+2. **Set up your API key(s) in environment variables:**
 ```bash
 # For OpenAI
 export OPENAI_API_KEY='your-openai-key'
@@ -228,6 +235,47 @@ LiteLLM supports models from many providers. Some examples:
 
 See [LiteLLM documentation](https://docs.litellm.ai/docs/providers) for the full list.
 
+## LangSmith Observability (Optional)
+
+LangSmith provides powerful tracing and debugging capabilities for your chat sessions. It automatically captures all LLM calls, tool executions, and agent reasoning steps.
+
+### Enabling LangSmith
+
+1. **Sign up** at [smith.langchain.com](https://smith.langchain.com) (free tier available)
+
+2. **Get your API key** from the LangSmith dashboard
+
+3. **Add to your `.env` file**:
+   ```bash
+   LANGCHAIN_TRACING_V2=true
+   LANGCHAIN_API_KEY=your-langsmith-api-key
+   LANGCHAIN_PROJECT=cli-chat-app
+   ```
+
+4. **Run your chat** - tracing happens automatically:
+   ```bash
+   python chat.py --model claude-sonnet-4-5-20250929
+   ```
+
+### What You Get
+
+- **Complete traces** - See every LLM call with full input/output
+- **Tool execution logs** - When tools are called, with what parameters, and results
+- **Agent reasoning** - Full ReAct loop visualization (Thought → Action → Observation)
+- **Performance metrics** - Token usage, latency, and cost tracking
+- **Error debugging** - Detailed stack traces and failure points
+- **Comparison tools** - Compare different models, prompts, or history modes
+
+### Example Use Cases
+
+- Debug why the agent chose a specific tool
+- Analyze token usage across different history modes
+- Compare performance between GPT-4 and Claude
+- Identify bottlenecks in multi-tool conversations
+- Review and share conversation traces with teammates
+
+No code changes needed - just set the environment variables and LangChain handles the rest!
+
 ## History File
 
 Chat history is stored in `.chat_history.json` in the current directory. This file contains:
@@ -255,6 +303,32 @@ pip install -r requirements.txt
 
 ### Model Not Available
 Check that you're using the correct model name for your provider and that your API key has access to that model.
+
+### urllib3/OpenSSL Warning (macOS)
+If you see a warning about `urllib3 v2 only supports OpenSSL 1.1.1+`:
+```
+NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'
+```
+
+This is a compatibility warning on macOS systems using the default Python. It won't break functionality but you can fix it by:
+
+**Option 1: Use Homebrew Python (Recommended)**
+```bash
+brew install python@3.11
+# Create new venv with Homebrew Python
+/opt/homebrew/bin/python3.11 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+**Option 2: Suppress the Warning**
+The warning is usually harmless and you can continue using the app as-is.
+
+### LangChain Deprecation Warnings
+If you see deprecation warnings, make sure you've installed the latest dependencies:
+```bash
+pip install -U -r requirements.txt
+```
 
 ## Tips
 
