@@ -319,33 +319,33 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
         print("For Anthropic: export ANTHROPIC_API_KEY='your-key'")
         sys.exit(1)
 
-    # Create agent with tools if enabled
-    agent_executor = None
-    if enable_tools:
-        try:
-            # Create prompt template
-            prompt = ChatPromptTemplate.from_messages([
-                ("system", system_prompt or "You are a helpful assistant with access to time and calendar tools."),
-                MessagesPlaceholder(variable_name="chat_history", optional=True),
-                ("human", "{input}"),
-                MessagesPlaceholder(variable_name="agent_scratchpad"),
-            ])
-
-            # Create agent
-            agent = create_tool_calling_agent(llm, AVAILABLE_TOOLS, prompt)
-            agent_executor = AgentExecutor(agent=agent, tools=AVAILABLE_TOOLS, verbose=False)
-        except Exception as e:
-            print(f"Warning: Could not initialize tools: {e}")
-            print("Continuing without tool support.\n")
-            enable_tools = False
-
     # Initialize history
     history = ChatHistory()
 
-    # System prompt
-    system_messages = []
-    if system_prompt:
-        system_messages.append(SystemMessage(content=system_prompt))
+    # Select tools based on enable_tools flag
+    tools = AVAILABLE_TOOLS if enable_tools else []
+
+    # Create agent executor (works with or without tools)
+    try:
+        # Create prompt template
+        system_message = system_prompt or "You are a helpful assistant"
+        if enable_tools:
+            system_message += " with access to time and calendar tools."
+
+        prompt = ChatPromptTemplate.from_messages([
+            ("system", system_message),
+            MessagesPlaceholder(variable_name="chat_history", optional=True),
+            ("human", "{input}"),
+            MessagesPlaceholder(variable_name="agent_scratchpad"),
+        ])
+
+        # Create agent with tools (or empty list)
+        agent = create_tool_calling_agent(llm, tools, prompt)
+        agent_executor = AgentExecutor(agent=agent, tools=tools, verbose=False)
+    except Exception as e:
+        print(f"Error initializing agent: {e}")
+        print("Falling back to basic chat mode.\n")
+        agent_executor = None
 
     print("\n" + "=" * 80)
     print("CLI CHAT APPLICATION")
@@ -399,35 +399,27 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
             print("\nAssistant: ", end="", flush=True)
 
             try:
-                if enable_tools and agent_executor:
-                    # Build chat history for agent
-                    chat_history = []
-                    if history_mode == "full":
-                        chat_history = convert_to_langchain_messages(history.get_messages())
-                    elif history_mode == "selective":
-                        chat_history = convert_to_langchain_messages(selected_history)
+                # Build chat history based on history mode
+                chat_history = []
+                if history_mode == "full":
+                    chat_history = convert_to_langchain_messages(history.get_messages())
+                elif history_mode == "selective":
+                    chat_history = convert_to_langchain_messages(selected_history)
 
-                    # Use agent executor with tools
+                # Use agent executor (works with or without tools)
+                if agent_executor:
                     result = agent_executor.invoke({
                         "input": user_input,
                         "chat_history": chat_history
                     })
                     assistant_message = result["output"]
-                    print(assistant_message + "\n")
                 else:
-                    # Use direct LLM call without tools
-                    messages = system_messages.copy()
-
-                    if history_mode == "full":
-                        messages.extend(convert_to_langchain_messages(history.get_messages()))
-                    elif history_mode == "selective":
-                        messages.extend(convert_to_langchain_messages(selected_history))
-
-                    messages.append(HumanMessage(content=user_input))
-
+                    # Fallback to direct LLM call if agent failed to initialize
+                    messages = chat_history + [HumanMessage(content=user_input)]
                     response = llm.invoke(messages)
                     assistant_message = response.content
-                    print(assistant_message + "\n")
+
+                print(assistant_message + "\n")
 
                 # Save to history
                 history.add_message("user", user_input)
