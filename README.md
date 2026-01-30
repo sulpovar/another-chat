@@ -11,6 +11,7 @@ A feature-rich command-line chat application built with Python, LangChain, and L
 
 - **LiteLLM Integration**: Works with 100+ LLM providers (OpenAI, Anthropic, Cohere, etc.)
 - **Built-in Time & Calendar Tools**: Assistant can access real-time date/time information and perform calendar calculations
+- **MCP (Model Context Protocol) Support**: Connect to external tool servers for file systems, GitHub, databases, web search, and more
 - **Persistent History**: Automatically saves conversation history to a local file
 - **Interactive Commands**: Built-in commands for managing chat and history
 - **System Prompts**: Customize assistant behavior with system prompts
@@ -66,8 +67,14 @@ python chat.py --model claude-3-opus-20240229
 # Add a system prompt
 python chat.py --system "You are a helpful Python expert"
 
-# Disable tools
+# Disable built-in tools
 python chat.py --no-tools
+
+# Disable MCP servers
+python chat.py --no-mcp
+
+# Disable both built-in and MCP tools
+python chat.py --no-tools --no-mcp
 
 # Combine options
 python chat.py --mode selective --model gpt-4 --system "You are a code reviewer"
@@ -177,6 +184,112 @@ Mo Tu We Th Fr Sa Su
 19 20 21 22 23 24 25
 26 27 28 29
 ```
+
+## MCP (Model Context Protocol) Integration
+
+MCP allows you to connect external tool servers to extend the assistant's capabilities beyond built-in tools. The application can load tools from any MCP-compatible server.
+
+### What is MCP?
+
+MCP (Model Context Protocol) is an open protocol that standardizes how applications provide context to LLMs. It allows you to:
+- Connect to external services (GitHub, databases, file systems, web search, etc.)
+- Use community-built tool servers
+- Build your own custom tool servers
+
+### Setup MCP Servers
+
+1. **Install MCP package:**
+```bash
+pip install -r requirements.txt  # includes mcp
+```
+
+2. **Create MCP configuration file:**
+```bash
+cp mcp_servers.json.example mcp_servers.json
+```
+
+3. **Configure your servers in `mcp_servers.json`:**
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/allowed/directory"],
+      "env": {}
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "your-token"
+      }
+    }
+  }
+}
+```
+
+4. **Run the chat:**
+```bash
+python chat.py  # MCP servers load automatically
+```
+
+### Available MCP Servers
+
+Official MCP servers from Anthropic (via npm):
+
+- **@modelcontextprotocol/server-filesystem** - Read/write/search files
+- **@modelcontextprotocol/server-github** - Search repos, manage issues/PRs
+- **@modelcontextprotocol/server-postgres** - Query PostgreSQL databases
+- **@modelcontextprotocol/server-brave-search** - Web search via Brave API
+- **@modelcontextprotocol/server-puppeteer** - Browser automation
+- **@modelcontextprotocol/server-memory** - Persistent memory/knowledge graph
+- **@modelcontextprotocol/server-slack** - Access Slack channels and messages
+- **@modelcontextprotocol/server-google-drive** - Access Google Drive files
+
+See the [MCP servers repository](https://github.com/modelcontextprotocol/servers) for the full list.
+
+### Example: Using Filesystem MCP Server
+
+**1. Configure in `mcp_servers.json`:**
+```json
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/username/projects"],
+      "env": {}
+    }
+  }
+}
+```
+
+**2. Run the chat:**
+```bash
+python chat.py
+```
+
+**3. Ask questions about your files:**
+```
+You: List all Python files in my projects directory
+Assistant: [Uses MCP filesystem tools]
+Found 23 Python files in /Users/username/projects/...
+
+You: Show me the contents of script.py
+Assistant: [Reads file via MCP]
+Here's the content of script.py:
+...
+```
+
+### Disabling MCP
+
+To run without MCP servers:
+```bash
+python chat.py --no-mcp
+```
+
+### Building Custom MCP Servers
+
+You can build your own MCP servers in Python, TypeScript, or other languages. See the [MCP documentation](https://modelcontextprotocol.io) for guides.
 
 ## Interactive Commands
 

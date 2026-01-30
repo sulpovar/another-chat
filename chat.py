@@ -29,6 +29,14 @@ from dotenv import load_dotenv
 # Load environment variables
 load_dotenv()
 
+# Try to import MCP client
+try:
+    from mcp_client import load_mcp_tools, MCP_AVAILABLE
+except ImportError:
+    MCP_AVAILABLE = False
+    def load_mcp_tools():
+        return []
+
 
 # ============================================================================
 # TIME AND CALENDAR TOOLS
@@ -311,7 +319,7 @@ def convert_to_langchain_messages(messages: List[Dict]):
     return langchain_messages
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True):
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True):
     """Main chat loop with specified history mode."""
 
     # Initialize chat model with LiteLLM
@@ -327,15 +335,33 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     # Initialize history
     history = ChatHistory()
 
-    # Select tools based on enable_tools flag
-    tools = AVAILABLE_TOOLS if enable_tools else []
+    # Build tools list
+    tools = []
+    mcp_tools = []
+
+    if enable_tools:
+        tools.extend(AVAILABLE_TOOLS)
+
+    if enable_mcp and MCP_AVAILABLE:
+        print("\nLoading MCP servers...")
+        mcp_tools = load_mcp_tools()
+        if mcp_tools:
+            tools.extend(mcp_tools)
+            print(f"Loaded {len(mcp_tools)} MCP tool(s)\n")
+        else:
+            print("No MCP tools loaded\n")
 
     # Create agent executor (works with or without tools)
     try:
         # Create prompt template
         system_message = system_prompt or "You are a helpful assistant"
-        if enable_tools:
-            system_message += " with access to time and calendar tools."
+        if tools:
+            tool_descriptions = []
+            if enable_tools:
+                tool_descriptions.append("time and calendar tools")
+            if mcp_tools:
+                tool_descriptions.append(f"{len(mcp_tools)} MCP server tool(s)")
+            system_message += f" with access to {', '.join(tool_descriptions)}."
 
         prompt = ChatPromptTemplate.from_messages([
             ("system", system_message),
@@ -357,9 +383,12 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     print("=" * 80)
     print(f"History Mode: {history_mode.upper()}")
     print(f"Model: {model}")
-    print(f"Tools Enabled: {'Yes' if enable_tools else 'No'}")
+    print(f"Built-in Tools: {'Yes' if enable_tools else 'No'}")
     if enable_tools:
-        print(f"Available Tools: {len(AVAILABLE_TOOLS)} (time & calendar functions)")
+        print(f"  └─ {len(AVAILABLE_TOOLS)} time & calendar tools")
+    print(f"MCP Tools: {'Yes' if mcp_tools else 'No'}")
+    if mcp_tools:
+        print(f"  └─ {len(mcp_tools)} tool(s) from MCP servers")
 
     # Check if LangSmith tracing is enabled
     langsmith_enabled = os.getenv("LANGCHAIN_TRACING_V2", "false").lower() == "true"
@@ -479,12 +508,17 @@ Built-in Tools:
   - get_calendar_month: Display calendar for any month
   - add_days_to_date: Add/subtract days from a date
 
+MCP (Model Context Protocol):
+  Connect to external tool servers via MCP protocol.
+  Configure servers in mcp_servers.json file.
+
 Examples:
   python chat.py --mode full
   python chat.py --mode none --model gpt-4
   python chat.py --mode selective --system "You are a helpful coding assistant"
   python chat.py --model claude-sonnet-4-5-20250929
-  python chat.py --no-tools  # Disable tools
+  python chat.py --no-tools  # Disable built-in tools
+  python chat.py --no-mcp    # Disable MCP servers
         """
     )
 
@@ -515,7 +549,13 @@ Examples:
     parser.add_argument(
         "--no-tools",
         action="store_true",
-        help="Disable time and calendar tools"
+        help="Disable built-in time and calendar tools"
+    )
+
+    parser.add_argument(
+        "--no-mcp",
+        action="store_true",
+        help="Disable MCP (Model Context Protocol) server tools"
     )
 
     args = parser.parse_args()
@@ -531,7 +571,8 @@ Examples:
         history_mode=args.mode,
         model=args.model,
         system_prompt=args.system,
-        enable_tools=not args.no_tools
+        enable_tools=not args.no_tools,
+        enable_mcp=not args.no_mcp
     )
 
 

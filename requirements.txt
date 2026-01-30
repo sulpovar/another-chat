@@ -5,3 +5,4 @@ langchain-litellm
 litellm
 python-dotenv
 tzdata
+mcp
