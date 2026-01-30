@@ -20,17 +20,25 @@ A feature-rich command-line chat application built with Python, LangChain, and L
 
 ### Requirements
 
-- Python 3.9 or higher
+- **Python 3.9 or higher**
 - Recommended: Python 3.11+ for better SSL/TLS support
+- Optional: Python 3.10+ if you want MCP (Model Context Protocol) support
 
 ### Steps
 
-1. **Install dependencies:**
+1. **Upgrade pip (recommended):**
+```bash
+python -m pip install --upgrade pip
+```
+
+2. **Install dependencies:**
 ```bash
 pip install -r requirements.txt
 ```
 
-2. **Set up your API key(s) in environment variables:**
+Note: This installs all required packages. MCP is optional and commented out in requirements.txt.
+
+3. **Set up your API key(s) in environment variables:**
 ```bash
 # For OpenAI
 export OPENAI_API_KEY='your-openai-key'
@@ -187,6 +195,8 @@ Mo Tu We Th Fr Sa Su
 
 ## MCP (Model Context Protocol) Integration
 
+**Note: MCP support is OPTIONAL.** The chat application works perfectly without MCP - you'll still have the built-in time/calendar tools.
+
 MCP allows you to connect external tool servers to extend the assistant's capabilities beyond built-in tools. The application can load tools from any MCP-compatible server.
 
 ### What is MCP?
@@ -196,19 +206,33 @@ MCP (Model Context Protocol) is an open protocol that standardizes how applicati
 - Use community-built tool servers
 - Build your own custom tool servers
 
+### MCP Requirements
+
+- **Python 3.10 or higher** (MCP SDK requirement)
+- If you're on Python 3.9, the app will work fine without MCP support
+
 ### Setup MCP Servers
 
-1. **Install MCP package:**
+1. **Check your Python version:**
 ```bash
-pip install -r requirements.txt  # includes mcp
+python --version  # Should be 3.10 or higher for MCP
 ```
 
-2. **Create MCP configuration file:**
+2. **Install MCP package (OPTIONAL):**
+```bash
+# Try PyPI first (may not be available yet)
+pip install mcp
+
+# Or install from GitHub
+pip install git+https://github.com/modelcontextprotocol/python-sdk.git
+```
+
+3. **Create MCP configuration file:**
 ```bash
 cp mcp_servers.json.example mcp_servers.json
 ```
 
-3. **Configure your servers in `mcp_servers.json`:**
+4. **Configure your servers in `mcp_servers.json`:**
 ```json
 {
   "mcpServers": {
@@ -228,9 +252,17 @@ cp mcp_servers.json.example mcp_servers.json
 }
 ```
 
-4. **Run the chat:**
+5. **Run the chat:**
 ```bash
-python chat.py  # MCP servers load automatically
+python chat.py  # MCP servers load automatically if mcp package is installed
+```
+
+**If MCP is not installed:**
+The app will run normally without MCP support. You'll see:
+```
+Built-in Tools: Yes
+  └─ 5 time & calendar tools
+MCP Tools: No
 ```
 
 ### Available MCP Servers

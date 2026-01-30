@@ -5,7 +5,7 @@ MCP (Model Context Protocol) client integration for loading external tool server
 import json
 import asyncio
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, TYPE_CHECKING
 from contextlib import asynccontextmanager
 
 try:
@@ -17,6 +17,7 @@ except ImportError:
     MCP_AVAILABLE = False
     ClientSession = None
     StdioServerParameters = None
+    StructuredTool = None
 
 
 class MCPClientManager:
@@ -39,7 +40,7 @@ class MCPClientManager:
             print(f"Warning: Could not load MCP config: {e}")
             return {"mcpServers": {}}
 
-    async def connect_to_server(self, name: str, config: Dict[str, Any]) -> Optional[ClientSession]:
+    async def connect_to_server(self, name: str, config: Dict[str, Any]) -> Optional[Any]:
         """Connect to a single MCP server."""
         if not MCP_AVAILABLE:
             return None
@@ -73,7 +74,7 @@ class MCPClientManager:
             print(f"Warning: Could not connect to MCP server '{name}': {e}")
             return None
 
-    def convert_mcp_tool_to_langchain(self, tool_info: Any, session: ClientSession) -> StructuredTool:
+    def convert_mcp_tool_to_langchain(self, tool_info: Any, session: Any) -> Any:
         """Convert an MCP tool to a LangChain StructuredTool."""
 
         async def call_mcp_tool(**kwargs) -> str:
