@@ -541,6 +541,11 @@ Examples:
     )
 
     parser.add_argument(
+        "--system-file",
+        help="Path to file containing system prompt"
+    )
+
+    parser.add_argument(
         "--clear-history",
         action="store_true",
         help="Clear chat history before starting"
@@ -560,6 +565,26 @@ Examples:
 
     args = parser.parse_args()
 
+    # Load system prompt from file if specified
+    system_prompt = args.system
+    if args.system_file:
+        try:
+            with open(args.system_file, 'r') as f:
+                file_prompt = f.read().strip()
+
+            if system_prompt:
+                # Both --system and --system-file provided
+                print(f"Warning: Both --system and --system-file provided. Using --system-file.")
+
+            system_prompt = file_prompt
+            print(f"Loaded system prompt from: {args.system_file}\n")
+        except FileNotFoundError:
+            print(f"Error: System prompt file not found: {args.system_file}")
+            sys.exit(1)
+        except Exception as e:
+            print(f"Error reading system prompt file: {e}")
+            sys.exit(1)
+
     # Clear history if requested
     if args.clear_history:
         history = ChatHistory()
@@ -570,7 +595,7 @@ Examples:
     chat_loop(
         history_mode=args.mode,
         model=args.model,
-        system_prompt=args.system,
+        system_prompt=system_prompt,
         enable_tools=not args.no_tools,
         enable_mcp=not args.no_mcp
     )
