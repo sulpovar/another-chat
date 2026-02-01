@@ -89,7 +89,39 @@ python chat.py --mode selective --model gpt-4 --system "You are a code reviewer"
 
 # Clear history before starting
 python chat.py --clear-history
+
+# Enable debug mode to see LLM calls
+python chat.py --debug
 ```
+
+### Debug Mode
+
+Debug mode (`--debug`) enables detailed logging of all LLM interactions and tool executions. This is useful for:
+- Understanding what messages are being sent to the LLM
+- Debugging tool calls and responses
+- Analyzing agent reasoning steps
+- Troubleshooting unexpected behavior
+
+When enabled, you'll see:
+- Full message content sent to the LLM (system, user, assistant messages)
+- Tool invocations with input parameters
+- Tool responses
+- LLM responses
+
+**Example:**
+```bash
+python chat.py --debug --model gpt-4
+
+# You'll see detailed logs like:
+# 🔍 DEBUG: CHAT MODEL CALL STARTING
+# --- SYSTEM ---
+# You are a helpful assistant with access to time and calendar tools.
+# --- HUMAN ---
+# What time is it in Tokyo?
+# ...
+```
+
+**Note:** Debug output can be verbose. Use it when you need to troubleshoot or understand the internal workings of the chat application.
 
 ## History Modes Explained
 

@@ -24,6 +24,8 @@ from langchain.schema import HumanMessage, AIMessage, SystemMessage
 from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain.tools import tool
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.outputs import LLMResult
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -36,6 +38,66 @@ except ImportError:
     MCP_AVAILABLE = False
     def load_mcp_tools():
         return []
+
+
+# ============================================================================
+# DEBUG CALLBACK HANDLER
+# ============================================================================
+
+class DebugCallbackHandler(BaseCallbackHandler):
+    """Custom callback handler to log LLM calls for debugging."""
+
+    def on_llm_start(self, _serialized, prompts, **_kwargs):
+        """Called when LLM starts."""
+        print("\n" + "=" * 80)
+        print("🔍 DEBUG: LLM CALL STARTING")
+        print("=" * 80)
+
+        # Print the prompts being sent
+        for i, prompt in enumerate(prompts):
+            print(f"\n--- Prompt {i+1} ---")
+            print(prompt)
+
+        print("\n" + "=" * 80 + "\n")
+
+    def on_chat_model_start(self, _serialized, messages, **_kwargs):
+        """Called when chat model starts."""
+        print("\n" + "=" * 80)
+        print("🔍 DEBUG: CHAT MODEL CALL STARTING")
+        print("=" * 80)
+
+        # Print all messages being sent to the chat model
+        for msg_list in messages:
+            for msg in msg_list:
+                role = msg.__class__.__name__.replace("Message", "").upper()
+                content = msg.content if hasattr(msg, 'content') else str(msg)
+                print(f"\n--- {role} ---")
+                print(content)
+
+        print("\n" + "=" * 80 + "\n")
+
+    def on_llm_end(self, response: LLMResult, **_kwargs):
+        """Called when LLM ends."""
+        print("\n" + "=" * 80)
+        print("🔍 DEBUG: LLM RESPONSE RECEIVED")
+        print("=" * 80)
+
+        # Print the response
+        for generation in response.generations:
+            for gen in generation:
+                print(f"\n{gen.text if hasattr(gen, 'text') else gen.message.content}")
+
+        print("\n" + "=" * 80 + "\n")
+
+    def on_tool_start(self, serialized, input_str, **_kwargs):
+        """Called when tool starts."""
+        print(f"\n🔧 DEBUG: Tool '{serialized.get('name', 'unknown')}' called with input:")
+        print(f"   {input_str}\n")
+
+    def on_tool_end(self, output, **_kwargs):
+        """Called when tool ends."""
+        print(f"\n🔧 DEBUG: Tool returned:")
+        print(f"   {output[:200]}{'...' if len(str(output)) > 200 else ''}\n")
 
 
 # ============================================================================
@@ -319,8 +381,13 @@ def convert_to_langchain_messages(messages: List[Dict]):
     return langchain_messages
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True):
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False):
     """Main chat loop with specified history mode."""
+
+    # Initialize debug callback handler if needed
+    callbacks = []
+    if debug:
+        callbacks.append(DebugCallbackHandler())
 
     # Initialize chat model with LiteLLM
     try:
@@ -398,6 +465,8 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     else:
         print("LangSmith Tracing: Disabled")
 
+    print(f"Debug Mode: {'Enabled' if debug else 'Disabled'}")
+
     print("\nCommands:")
     print("  /exit or /quit - Exit the chat")
     print("  /clear - Clear chat history")
@@ -451,15 +520,18 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
 
                 # Use agent executor (works with or without tools)
                 if agent_executor:
-                    result = agent_executor.invoke({
-                        "input": user_input,
-                        "chat_history": chat_history
-                    })
+                    result = agent_executor.invoke(
+                        {
+                            "input": user_input,
+                            "chat_history": chat_history
+                        },
+                        config={"callbacks": callbacks} if callbacks else None
+                    )
                     assistant_message = result["output"]
                 else:
                     # Fallback to direct LLM call if agent failed to initialize
                     messages = chat_history + [HumanMessage(content=user_input)]
-                    response = llm.invoke(messages)
+                    response = llm.invoke(messages, config={"callbacks": callbacks} if callbacks else None)
                     assistant_message = response.content
 
                 print(assistant_message + "\n")
@@ -519,6 +591,7 @@ Examples:
   python chat.py --model claude-sonnet-4-5-20250929
   python chat.py --no-tools  # Disable built-in tools
   python chat.py --no-mcp    # Disable MCP servers
+  python chat.py --debug     # Enable debug logging of LLM calls
         """
     )
 
@@ -563,6 +636,12 @@ Examples:
         help="Disable MCP (Model Context Protocol) server tools"
     )
 
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Enable debug mode to see detailed LLM calls and tool executions"
+    )
+
     args = parser.parse_args()
 
     # Load system prompt from file if specified
@@ -597,7 +676,8 @@ Examples:
         model=args.model,
         system_prompt=system_prompt,
         enable_tools=not args.no_tools,
-        enable_mcp=not args.no_mcp
+        enable_mcp=not args.no_mcp,
+        debug=args.debug
     )
 
 
