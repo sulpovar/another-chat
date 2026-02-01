@@ -92,11 +92,21 @@ python chat.py --clear-history
 
 # Enable debug mode to see LLM calls
 python chat.py --debug
+
+# Enable debug2 mode for even more detailed LLM method logging
+python chat.py --debug2
+
+# You can enable both debug modes together
+python chat.py --debug --debug2
 ```
 
-### Debug Mode
+### Debug Modes
 
-Debug mode (`--debug`) enables detailed logging of all LLM interactions and tool executions. This is useful for:
+The application supports two levels of debugging:
+
+#### Debug Mode (`--debug`)
+
+Enables detailed logging of all LLM interactions and tool executions using LangChain's callback system. This is useful for:
 - Understanding what messages are being sent to the LLM
 - Debugging tool calls and responses
 - Analyzing agent reasoning steps
@@ -121,7 +131,40 @@ python chat.py --debug --model gpt-4
 # ...
 ```
 
-**Note:** Debug output can be verbose. Use it when you need to troubleshoot or understand the internal workings of the chat application.
+#### Debug2 Mode (`--debug2`)
+
+Wraps the LLM object itself and logs **every method call** made to it. This is the deepest level of debugging and is very verbose. Use this when:
+- You need to debug at the LLM object level
+- You want to see every internal method call
+- Standard debug mode isn't providing enough detail
+- You're troubleshooting complex LangChain integration issues
+
+When enabled, you'll see:
+- Every method call to the LLM object (invoke, generate, etc.)
+- All positional and keyword arguments for each call
+- Return values from each method
+- Call counts and execution status
+
+**Example:**
+```bash
+python chat.py --debug2 --model gpt-4
+
+# You'll see very detailed logs like:
+# 🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬
+# 🔬 DEBUG2: LLM Method Call #1
+# 🔬 Method: invoke
+# 🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬🔬
+# 📥 Positional Args (1):
+#   [0]: list
+#        [SystemMessage(content='You are...'), HumanMessage(content='Hello')]
+# ⚙️  Executing method...
+# ✅ Method completed successfully
+# 📤 Result (AIMessage):
+#    content='Hello! How can I help you today?'
+# ...
+```
+
+**Note:** Debug2 output is extremely verbose. Use it sparingly and only when standard debug mode isn't sufficient. You can combine both `--debug` and `--debug2` for maximum verbosity.
 
 ## History Modes Explained
 

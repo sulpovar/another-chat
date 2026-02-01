@@ -100,6 +100,74 @@ class DebugCallbackHandler(BaseCallbackHandler):
         print(f"   {output[:200]}{'...' if len(str(output)) > 200 else ''}\n")
 
 
+class LLMDebugWrapper:
+    """Wrapper around LLM that logs all method calls for deep debugging."""
+
+    def __init__(self, llm):
+        self._llm = llm
+        self._call_count = 0
+
+    def __getattr__(self, name):
+        """Intercept all attribute access."""
+        attr = getattr(self._llm, name)
+
+        # If it's a callable method, wrap it with logging
+        if callable(attr):
+            def wrapper(*args, **kwargs):
+                self._call_count += 1
+                print("\n" + "🔬" * 40)
+                print(f"🔬 DEBUG2: LLM Method Call #{self._call_count}")
+                print(f"🔬 Method: {name}")
+                print("🔬" * 40)
+
+                # Log arguments
+                if args:
+                    print(f"\n📥 Positional Args ({len(args)}):")
+                    for i, arg in enumerate(args):
+                        arg_str = str(arg)
+                        if len(arg_str) > 500:
+                            arg_str = arg_str[:500] + "..."
+                        print(f"  [{i}]: {type(arg).__name__}")
+                        print(f"       {arg_str}")
+
+                if kwargs:
+                    print(f"\n📥 Keyword Args ({len(kwargs)}):")
+                    for key, val in kwargs.items():
+                        val_str = str(val)
+                        if len(val_str) > 500:
+                            val_str = val_str[:500] + "..."
+                        print(f"  {key}: {type(val).__name__}")
+                        print(f"       {val_str}")
+
+                # Call the actual method
+                print("\n⚙️  Executing method...")
+                try:
+                    result = attr(*args, **kwargs)
+                    print("✅ Method completed successfully")
+
+                    # Log result
+                    result_str = str(result)
+                    if len(result_str) > 500:
+                        result_str = result_str[:500] + "..."
+                    print(f"\n📤 Result ({type(result).__name__}):")
+                    print(f"   {result_str}")
+
+                    print("\n" + "🔬" * 40 + "\n")
+                    return result
+                except Exception as e:
+                    print(f"❌ Method failed with error: {e}")
+                    print("\n" + "🔬" * 40 + "\n")
+                    raise
+
+            return wrapper
+        else:
+            return attr
+
+    def __dir__(self):
+        """Return dir of wrapped object."""
+        return dir(self._llm)
+
+
 # ============================================================================
 # TIME AND CALENDAR TOOLS
 # ============================================================================
@@ -381,7 +449,7 @@ def convert_to_langchain_messages(messages: List[Dict]):
     return langchain_messages
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False):
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False):
     """Main chat loop with specified history mode."""
 
     # Initialize debug callback handler if needed
@@ -392,6 +460,12 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     # Initialize chat model with LiteLLM
     try:
         llm = ChatLiteLLM(model=model, temperature=0.7)
+
+        # Wrap LLM with debug wrapper if debug2 is enabled
+        if debug2:
+            llm = LLMDebugWrapper(llm)
+            print("\n🔬 DEBUG2 Mode: LLM wrapper enabled - all method calls will be logged\n")
+
     except Exception as e:
         print(f"Error initializing model: {e}")
         print("\nMake sure you have set the appropriate API key in your environment.")
@@ -466,6 +540,7 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
         print("LangSmith Tracing: Disabled")
 
     print(f"Debug Mode: {'Enabled' if debug else 'Disabled'}")
+    print(f"Debug2 Mode (LLM Wrapper): {'Enabled' if debug2 else 'Disabled'}")
 
     print("\nCommands:")
     print("  /exit or /quit - Exit the chat")
@@ -592,6 +667,7 @@ Examples:
   python chat.py --no-tools  # Disable built-in tools
   python chat.py --no-mcp    # Disable MCP servers
   python chat.py --debug     # Enable debug logging of LLM calls
+  python chat.py --debug2    # Enable deep LLM wrapper debugging (very verbose)
         """
     )
 
@@ -642,6 +718,12 @@ Examples:
         help="Enable debug mode to see detailed LLM calls and tool executions"
     )
 
+    parser.add_argument(
+        "--debug2",
+        action="store_true",
+        help="Enable debug2 mode to wrap LLM and log all method calls (very verbose)"
+    )
+
     args = parser.parse_args()
 
     # Load system prompt from file if specified
@@ -677,7 +759,8 @@ Examples:
         system_prompt=system_prompt,
         enable_tools=not args.no_tools,
         enable_mcp=not args.no_mcp,
-        debug=args.debug
+        debug=args.debug,
+        debug2=args.debug2
     )
 
 
