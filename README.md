@@ -96,13 +96,16 @@ python chat.py --debug
 # Enable debug2 mode for even more detailed LLM method logging
 python chat.py --debug2
 
-# You can enable both debug modes together
-python chat.py --debug --debug2
+# Enable debug3 mode to see messages before agent invocation
+python chat.py --debug3
+
+# You can enable multiple debug modes together
+python chat.py --debug --debug2 --debug3
 ```
 
 ### Debug Modes
 
-The application supports two levels of debugging:
+The application supports three levels of debugging:
 
 #### Debug Mode (`--debug`)
 
@@ -164,7 +167,43 @@ python chat.py --debug2 --model gpt-4
 # ...
 ```
 
-**Note:** Debug2 output is extremely verbose. Use it sparingly and only when standard debug mode isn't sufficient. You can combine both `--debug` and `--debug2` for maximum verbosity.
+**Note:** Debug2 output is extremely verbose. Use it sparingly and only when standard debug mode isn't sufficient.
+
+#### Debug3 Mode (`--debug3`)
+
+Logs the exact messages being sent to the agent executor **right before invocation**. This is useful when:
+- You want a clean view of what's being sent without callback noise
+- You need to see the user input, chat history, and system prompt together
+- You're debugging context management and history modes
+- You want to verify what messages are included before the LLM call
+
+When enabled, you'll see:
+- Current user input
+- Full chat history with message count
+- System prompt (if configured)
+- Message preview with truncation for long content
+
+**Example:**
+```bash
+python chat.py --debug3 --model gpt-4
+
+# You'll see clean logs like:
+# ⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡
+# ⚡ DEBUG3: PRE-INVOCATION MESSAGE INSPECTION
+# ⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡
+# 📝 User Input:
+#    What time is it in Tokyo?
+# 📚 Chat History (2 messages):
+#    [0] HUMAN:
+#        Hello
+#    [1] AI:
+#        Hi! How can I help you today?
+# 🎯 System Prompt:
+#    You are a helpful assistant with access to time and calendar tools.
+# ⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡⚡
+```
+
+**Note:** Debug3 is cleaner and more focused than debug/debug2. You can combine all debug modes: `--debug --debug2 --debug3` for complete visibility at every level.
 
 ## History Modes Explained
 

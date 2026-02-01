@@ -449,7 +449,7 @@ def convert_to_langchain_messages(messages: List[Dict]):
     return langchain_messages
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False):
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False):
     """Main chat loop with specified history mode."""
 
     # Initialize debug callback handler if needed
@@ -541,6 +541,7 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
 
     print(f"Debug Mode: {'Enabled' if debug else 'Disabled'}")
     print(f"Debug2 Mode (LLM Wrapper): {'Enabled' if debug2 else 'Disabled'}")
+    print(f"Debug3 Mode (Pre-Invocation): {'Enabled' if debug3 else 'Disabled'}")
 
     print("\nCommands:")
     print("  /exit or /quit - Exit the chat")
@@ -592,6 +593,29 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
                     chat_history = convert_to_langchain_messages(history.get_messages())
                 elif history_mode == "selective":
                     chat_history = convert_to_langchain_messages(selected_history)
+
+                # Debug3: Log messages before agent executor invocation
+                if debug3:
+                    print("\n" + "⚡" * 40)
+                    print("⚡ DEBUG3: PRE-INVOCATION MESSAGE INSPECTION")
+                    print("⚡" * 40)
+                    print(f"\n📝 User Input:")
+                    print(f"   {user_input}")
+                    print(f"\n📚 Chat History ({len(chat_history)} messages):")
+                    if chat_history:
+                        for i, msg in enumerate(chat_history):
+                            msg_type = msg.__class__.__name__.replace("Message", "").upper()
+                            content_preview = msg.content[:200] if len(msg.content) > 200 else msg.content
+                            print(f"\n   [{i}] {msg_type}:")
+                            print(f"       {content_preview}{'...' if len(msg.content) > 200 else ''}")
+                    else:
+                        print("   (empty)")
+
+                    if system_prompt:
+                        print(f"\n🎯 System Prompt:")
+                        print(f"   {system_prompt[:200]}{'...' if len(system_prompt) > 200 else ''}")
+
+                    print("\n" + "⚡" * 40 + "\n")
 
                 # Use agent executor (works with or without tools)
                 if agent_executor:
@@ -668,6 +692,7 @@ Examples:
   python chat.py --no-mcp    # Disable MCP servers
   python chat.py --debug     # Enable debug logging of LLM calls
   python chat.py --debug2    # Enable deep LLM wrapper debugging (very verbose)
+  python chat.py --debug3    # Log messages before agent executor invocation
         """
     )
 
@@ -724,6 +749,12 @@ Examples:
         help="Enable debug2 mode to wrap LLM and log all method calls (very verbose)"
     )
 
+    parser.add_argument(
+        "--debug3",
+        action="store_true",
+        help="Enable debug3 mode to log messages right before agent executor invocation"
+    )
+
     args = parser.parse_args()
 
     # Load system prompt from file if specified
@@ -760,7 +791,8 @@ Examples:
         enable_tools=not args.no_tools,
         enable_mcp=not args.no_mcp,
         debug=args.debug,
-        debug2=args.debug2
+        debug2=args.debug2,
+        debug3=args.debug3
     )
 
 
