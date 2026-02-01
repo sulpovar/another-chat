@@ -75,6 +75,9 @@ python chat.py --model claude-3-opus-20240229
 # Add a system prompt
 python chat.py --system "You are a helpful Python expert"
 
+# Load system prompt from a file
+python chat.py --system-file prompts/code_reviewer.txt
+
 # Disable built-in tools
 python chat.py --no-tools
 
@@ -204,6 +207,20 @@ python chat.py --debug3 --model gpt-4
 ```
 
 **Note:** Debug3 is cleaner and more focused than debug/debug2. You can combine all debug modes: `--debug --debug2 --debug3` for complete visibility at every level.
+
+### System Prompts
+
+System prompts can be provided inline via `--system` or loaded from a file via `--system-file`:
+
+```bash
+# Inline system prompt
+python chat.py --system "You are a helpful coding assistant"
+
+# Load from file
+python chat.py --system-file prompts/planner.md
+```
+
+**Important:** System prompts can contain any text, including JSON, code examples, or other content with curly braces `{}`. The application automatically escapes these curly braces to prevent them from being interpreted as template variables. Your prompts will work as-is without any manual escaping needed.
 
 ## History Modes Explained
 

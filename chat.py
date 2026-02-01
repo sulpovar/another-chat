@@ -504,8 +504,12 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
                 tool_descriptions.append(f"{len(mcp_tools)} MCP server tool(s)")
             system_message += f" with access to {', '.join(tool_descriptions)}."
 
+        # Escape curly braces in system message to prevent them from being treated as template variables
+        # This is necessary when system prompts contain JSON, code examples, or other content with {}
+        system_message_escaped = system_message.replace("{", "{{").replace("}", "}}")
+
         prompt = ChatPromptTemplate.from_messages([
-            ("system", system_message),
+            ("system", system_message_escaped),
             MessagesPlaceholder(variable_name="chat_history", optional=True),
             ("human", "{input}"),
             MessagesPlaceholder(variable_name="agent_scratchpad"),
