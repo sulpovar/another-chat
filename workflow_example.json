@@ -1,0 +1,31 @@
+{
+  "workflow": {
+    "name": "Research and Writing System",
+    "description": "A two-agent system for research and content creation",
+    "entry_point": "researcher"
+  },
+  "agents": [
+    {
+      "name": "researcher",
+      "role": "Research Agent",
+      "system_prompt": "You are a research agent. Gather information and facts about the topic. Provide detailed findings. End with 'RESEARCH COMPLETE'.",
+      "tools": ["get_current_time", "get_date_info"]
+    },
+    {
+      "name": "writer",
+      "role": "Writing Agent",
+      "system_prompt": "You are a writing agent. Take research findings and create well-structured content. Be clear and concise. End with 'WRITING COMPLETE'.",
+      "tools": []
+    }
+  ],
+  "edges": [
+    {
+      "from": "researcher",
+      "to": "writer"
+    },
+    {
+      "from": "writer",
+      "to": "END"
+    }
+  ]
+}

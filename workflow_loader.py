@@ -1,0 +1,279 @@
+"""
+LangGraph workflow loader for defining and loading agentic workflows from JSON/YAML files.
+"""
+
+import json
+import yaml
+from pathlib import Path
+from typing import Dict, Any, List, Optional, TypedDict
+from langchain.schema import HumanMessage, AIMessage
+
+try:
+    from langgraph.graph import StateGraph, END
+    from langgraph.prebuilt import ToolNode
+    LANGGRAPH_AVAILABLE = True
+except ImportError:
+    LANGGRAPH_AVAILABLE = False
+    StateGraph = None
+    ToolNode = None
+    END = None
+
+
+class AgentState(TypedDict):
+    """State structure for multi-agent workflows."""
+    messages: List[Any]
+    current_agent: str
+    workflow_context: Dict[str, Any]
+
+
+class WorkflowLoader:
+    """Loads and builds LangGraph workflows from configuration files."""
+
+    def __init__(self, llm, tools: List[Any] = None):
+        """
+        Initialize workflow loader.
+
+        Args:
+            llm: The language model to use for agents
+            tools: List of available tools for agents
+        """
+        if not LANGGRAPH_AVAILABLE:
+            raise ImportError("LangGraph is not installed. Install with: pip install langgraph")
+
+        self.llm = llm
+        self.tools = tools or []
+        self.agents = {}
+        self.workflow = None
+
+    def load_from_file(self, file_path: str) -> None:
+        """
+        Load workflow configuration from JSON or YAML file.
+
+        Args:
+            file_path: Path to configuration file (.json or .yaml/.yml)
+        """
+        path = Path(file_path)
+
+        if not path.exists():
+            raise FileNotFoundError(f"Workflow file not found: {file_path}")
+
+        # Load file based on extension
+        with open(path, 'r') as f:
+            if path.suffix in ['.yaml', '.yml']:
+                config = yaml.safe_load(f)
+            elif path.suffix == '.json':
+                config = json.load(f)
+            else:
+                raise ValueError(f"Unsupported file format: {path.suffix}. Use .json, .yaml, or .yml")
+
+        self._build_workflow(config)
+
+    def _build_workflow(self, config: Dict[str, Any]) -> None:
+        """
+        Build LangGraph workflow from configuration.
+
+        Config structure:
+        {
+            "workflow": {
+                "name": "Multi-Agent System",
+                "description": "A multi-agent workflow",
+                "entry_point": "planner"
+            },
+            "agents": [
+                {
+                    "name": "planner",
+                    "role": "Planning Agent",
+                    "system_prompt": "You are a planning agent...",
+                    "tools": ["get_current_time"],
+                    "next": ["executor", "reviewer"]
+                },
+                ...
+            ],
+            "edges": [
+                {
+                    "from": "planner",
+                    "to": "executor",
+                    "condition": "should_execute"
+                },
+                ...
+            ]
+        }
+        """
+        if not config.get("workflow"):
+            raise ValueError("Configuration must have a 'workflow' section")
+
+        if not config.get("agents"):
+            raise ValueError("Configuration must have an 'agents' section")
+
+        workflow_config = config["workflow"]
+        agents_config = config["agents"]
+        edges_config = config.get("edges", [])
+
+        # Create state graph
+        workflow = StateGraph(AgentState)
+
+        # Build agents and add as nodes
+        for agent_config in agents_config:
+            agent_name = agent_config["name"]
+            agent_node = self._create_agent_node(agent_config)
+            workflow.add_node(agent_name, agent_node)
+            self.agents[agent_name] = agent_config
+
+        # Set entry point
+        entry_point = workflow_config.get("entry_point")
+        if entry_point:
+            workflow.set_entry_point(entry_point)
+        elif agents_config:
+            # Default to first agent
+            workflow.set_entry_point(agents_config[0]["name"])
+
+        # Add edges
+        for edge_config in edges_config:
+            from_node = edge_config["from"]
+            to_node = edge_config["to"]
+            condition = edge_config.get("condition")
+
+            if to_node == "END":
+                to_node = END
+
+            if condition:
+                # Conditional edge
+                workflow.add_conditional_edges(
+                    from_node,
+                    self._create_router(condition, edge_config),
+                    edge_config.get("mapping", {})
+                )
+            else:
+                # Regular edge
+                workflow.add_edge(from_node, to_node)
+
+        # Compile workflow
+        self.workflow = workflow.compile()
+
+    def _create_agent_node(self, agent_config: Dict[str, Any]) -> callable:
+        """Create an agent node function."""
+        agent_name = agent_config["name"]
+        system_prompt = agent_config.get("system_prompt", f"You are {agent_name}")
+
+        # Escape curly braces in system prompt
+        system_prompt = system_prompt.replace("{", "{{").replace("}", "}}")
+
+        # Filter tools for this agent if specified
+        agent_tools = self.tools
+        if agent_config.get("tools"):
+            tool_names = set(agent_config["tools"])
+            agent_tools = [t for t in self.tools if t.name in tool_names]
+
+        def agent_node(state: AgentState) -> AgentState:
+            """Execute agent."""
+            messages = state["messages"]
+
+            # Create agent-specific prompt with system message
+            from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+            from langchain.agents import create_tool_calling_agent, AgentExecutor
+
+            prompt = ChatPromptTemplate.from_messages([
+                ("system", system_prompt),
+                MessagesPlaceholder(variable_name="messages"),
+                ("human", "{input}"),
+                MessagesPlaceholder(variable_name="agent_scratchpad"),
+            ])
+
+            # Create agent
+            agent = create_tool_calling_agent(self.llm, agent_tools, prompt)
+            agent_executor = AgentExecutor(agent=agent, tools=agent_tools, verbose=False)
+
+            # Get last user message
+            last_message = messages[-1] if messages else HumanMessage(content="")
+            user_input = last_message.content if hasattr(last_message, 'content') else str(last_message)
+
+            # Execute agent
+            result = agent_executor.invoke({
+                "input": user_input,
+                "messages": messages[:-1] if len(messages) > 1 else []
+            })
+
+            # Add agent response to messages
+            response = AIMessage(content=result["output"])
+
+            return {
+                "messages": messages + [response],
+                "current_agent": agent_name,
+                "workflow_context": state.get("workflow_context", {})
+            }
+
+        return agent_node
+
+    def _create_router(self, condition: str, edge_config: Dict[str, Any]) -> callable:
+        """Create a routing function for conditional edges."""
+
+        def router(state: AgentState) -> str:
+            """Route to next agent based on condition."""
+            # Simple routing based on message content or context
+            messages = state["messages"]
+            last_message = messages[-1] if messages else None
+
+            if not last_message:
+                return edge_config.get("default", END)
+
+            content = last_message.content.lower() if hasattr(last_message, 'content') else ""
+
+            # Basic condition evaluation
+            if condition == "should_continue":
+                # Check if "FINISH" or "DONE" in message
+                if "finish" in content or "done" in content or "complete" in content:
+                    return "END"
+                return edge_config.get("default", END)
+
+            elif condition == "should_execute":
+                if "plan" in content or "execute" in content:
+                    return edge_config.get("default", END)
+                return "END"
+
+            # Default routing
+            return edge_config.get("default", END)
+
+        return router
+
+    def invoke(self, user_input: str, initial_state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """
+        Execute the workflow with user input.
+
+        Args:
+            user_input: User's input message
+            initial_state: Optional initial state
+
+        Returns:
+            Final state after workflow execution
+        """
+        if not self.workflow:
+            raise RuntimeError("No workflow loaded. Call load_from_file() first.")
+
+        # Initialize state
+        state = {
+            "messages": [HumanMessage(content=user_input)],
+            "current_agent": "",
+            "workflow_context": initial_state or {}
+        }
+
+        # Execute workflow
+        result = self.workflow.invoke(state)
+
+        return result
+
+
+def load_workflow(file_path: str, llm, tools: List[Any] = None) -> WorkflowLoader:
+    """
+    Convenience function to load a workflow from a file.
+
+    Args:
+        file_path: Path to workflow configuration file
+        llm: Language model to use
+        tools: Available tools for agents
+
+    Returns:
+        Configured WorkflowLoader instance
+    """
+    loader = WorkflowLoader(llm, tools)
+    loader.load_from_file(file_path)
+    return loader

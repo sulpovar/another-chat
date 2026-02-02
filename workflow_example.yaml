@@ -1,0 +1,41 @@
+# Example LangGraph Workflow Configuration
+# This defines a simple multi-agent workflow with a planner, executor, and reviewer
+
+workflow:
+  name: "Plan-Execute-Review System"
+  description: "A three-agent system that plans, executes, and reviews tasks"
+  entry_point: "planner"
+
+agents:
+  - name: "planner"
+    role: "Planning Agent"
+    system_prompt: |
+      You are a planning agent. Your job is to break down user requests into actionable steps.
+      Create a detailed plan with numbered steps. End your response with "PLAN COMPLETE" when done.
+    tools: []
+
+  - name: "executor"
+    role: "Execution Agent"
+    system_prompt: |
+      You are an execution agent. You receive plans and execute them step by step.
+      Use available tools to complete tasks. Report results clearly.
+      When finished, say "EXECUTION COMPLETE".
+    tools: ["get_current_time", "get_date_info", "calculate_date_difference"]
+
+  - name: "reviewer"
+    role: "Review Agent"
+    system_prompt: |
+      You are a review agent. Check if the execution results meet the original requirements.
+      Provide feedback and suggest improvements if needed.
+      End with "REVIEW COMPLETE" when done.
+    tools: []
+
+edges:
+  - from: "planner"
+    to: "executor"
+
+  - from: "executor"
+    to: "reviewer"
+
+  - from: "reviewer"
+    to: "END"

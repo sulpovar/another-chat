@@ -20,6 +20,13 @@ build/
 # MCP configuration (may contain sensitive tokens)
 mcp_servers.json
 
+# User workflow configurations (may contain custom setups)
+workflow_*.yaml
+workflow_*.yml
+workflow_*.json
+!workflow_example.yaml
+!workflow_example.json
+
 # IDE
 .vscode/
 .idea/

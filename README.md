@@ -12,6 +12,7 @@ A feature-rich command-line chat application built with Python, LangChain, and L
 - **LiteLLM Integration**: Works with 100+ LLM providers (OpenAI, Anthropic, Cohere, etc.)
 - **Built-in Time & Calendar Tools**: Assistant can access real-time date/time information and perform calendar calculations
 - **MCP (Model Context Protocol) Support**: Connect to external tool servers for file systems, GitHub, databases, web search, and more
+- **LangGraph Multi-Agent Workflows**: Define and run complex multi-agent systems with custom workflows
 - **Persistent History**: Automatically saves conversation history to a local file
 - **Interactive Commands**: Built-in commands for managing chat and history
 - **System Prompts**: Customize assistant behavior with system prompts
@@ -20,9 +21,11 @@ A feature-rich command-line chat application built with Python, LangChain, and L
 
 ### Requirements
 
-- **Python 3.9 or higher**
-- Recommended: Python 3.11+ for better SSL/TLS support
-- Optional: Python 3.10+ if you want MCP (Model Context Protocol) support
+- **Python 3.9 or higher** for basic features
+- **Python 3.10+** recommended for:
+  - MCP (Model Context Protocol) support
+  - LangGraph multi-agent workflows
+- **Python 3.11+** recommended for better SSL/TLS support
 
 ### Steps
 
@@ -104,6 +107,9 @@ python chat.py --debug3
 
 # You can enable multiple debug modes together
 python chat.py --debug --debug2 --debug3
+
+# Run a multi-agent workflow
+python chat.py --workflow workflow_example.yaml --model gpt-4
 ```
 
 ### Debug Modes
@@ -454,6 +460,254 @@ python chat.py --no-mcp
 
 You can build your own MCP servers in Python, TypeScript, or other languages. See the [MCP documentation](https://modelcontextprotocol.io) for guides.
 
+## LangGraph Multi-Agent Workflows
+
+The application supports defining and running complex multi-agent systems using LangGraph. You can create workflows where multiple specialized agents collaborate to solve problems.
+
+### What is LangGraph?
+
+LangGraph is a library for building stateful, multi-actor applications with LLMs. It enables:
+- **Multi-agent coordination**: Multiple AI agents working together
+- **State management**: Maintain context across agent interactions
+- **Conditional routing**: Dynamic flow control based on agent outputs
+- **Tool specialization**: Different agents can use different tools
+
+### Setup
+
+Install LangGraph:
+```bash
+pip install langgraph pyyaml
+```
+
+### Workflow Configuration
+
+Workflows are defined in JSON or YAML files with three main sections:
+
+#### Basic Structure (YAML)
+
+```yaml
+workflow:
+  name: "My Workflow"
+  description: "Description of what this workflow does"
+  entry_point: "first_agent"  # Which agent starts
+
+agents:
+  - name: "agent1"
+    role: "Agent Role"
+    system_prompt: "You are a specialized agent..."
+    tools: ["tool1", "tool2"]  # Optional: limit tools for this agent
+
+  - name: "agent2"
+    role: "Another Agent"
+    system_prompt: "You handle different tasks..."
+    tools: []  # No tools for this agent
+
+edges:
+  - from: "agent1"
+    to: "agent2"
+
+  - from: "agent2"
+    to: "END"
+```
+
+#### Example: Plan-Execute-Review System
+
+See [workflow_example.yaml](workflow_example.yaml):
+
+```yaml
+workflow:
+  name: "Plan-Execute-Review System"
+  entry_point: "planner"
+
+agents:
+  - name: "planner"
+    system_prompt: |
+      Break down user requests into actionable steps.
+      Create a detailed plan. End with "PLAN COMPLETE".
+    tools: []
+
+  - name: "executor"
+    system_prompt: |
+      Execute plans step by step using available tools.
+      End with "EXECUTION COMPLETE".
+    tools: ["get_current_time", "calculate_date_difference"]
+
+  - name: "reviewer"
+    system_prompt: |
+      Review execution results and provide feedback.
+      End with "REVIEW COMPLETE".
+    tools: []
+
+edges:
+  - from: "planner"
+    to: "executor"
+  - from: "executor"
+    to: "reviewer"
+  - from: "reviewer"
+    to: "END"
+```
+
+### Running Workflows
+
+```bash
+# Run a workflow
+python chat.py --workflow workflow_example.yaml
+
+# With a specific model
+python chat.py --workflow my_workflow.json --model gpt-4
+
+# With debugging
+python chat.py --workflow workflow_example.yaml --debug
+```
+
+### Workflow Components
+
+#### 1. Workflow Section
+
+Defines metadata and entry point:
+- `name`: Workflow name
+- `description`: What the workflow does
+- `entry_point`: First agent to execute
+
+#### 2. Agents Section
+
+Each agent has:
+- `name`: Unique identifier
+- `role`: Human-readable role description
+- `system_prompt`: Instructions for the agent
+- `tools`: (Optional) List of tool names this agent can use
+
+**Tool Filtering**: If you specify tools for an agent, only those tools will be available. If omitted, all tools are available.
+
+#### 3. Edges Section
+
+Defines agent flow:
+- `from`: Source agent name
+- `to`: Target agent name or "END"
+- `condition`: (Optional) Routing logic
+
+### Example Use Cases
+
+#### Research Assistant
+
+```yaml
+# Two agents: one for research, one for writing
+workflow:
+  name: "Research & Write"
+  entry_point: "researcher"
+
+agents:
+  - name: "researcher"
+    system_prompt: "Gather information and facts."
+    tools: ["get_current_time", "get_date_info"]
+
+  - name: "writer"
+    system_prompt: "Create well-structured content from research."
+    tools: []
+
+edges:
+  - from: "researcher"
+    to: "writer"
+  - from: "writer"
+    to: "END"
+```
+
+Usage:
+```bash
+python chat.py --workflow research_write.yaml
+
+You: Write an article about time management
+# Researcher gathers info → Writer creates article
+```
+
+#### Code Review System
+
+```yaml
+workflow:
+  name: "Code Review Pipeline"
+  entry_point: "analyzer"
+
+agents:
+  - name: "analyzer"
+    system_prompt: "Analyze code for bugs and issues."
+
+  - name: "suggester"
+    system_prompt: "Suggest improvements and best practices."
+
+  - name: "documenter"
+    system_prompt: "Generate documentation."
+
+edges:
+  - from: "analyzer"
+    to: "suggester"
+  - from: "suggester"
+    to: "documenter"
+  - from: "documenter"
+    to: "END"
+```
+
+### Advanced Features
+
+#### JSON Format
+
+Prefer JSON? Use the same structure:
+
+```json
+{
+  "workflow": {
+    "name": "My Workflow",
+    "entry_point": "agent1"
+  },
+  "agents": [
+    {
+      "name": "agent1",
+      "system_prompt": "Instructions...",
+      "tools": ["tool1"]
+    }
+  ],
+  "edges": [
+    {"from": "agent1", "to": "END"}
+  ]
+}
+```
+
+#### Conditional Routing
+
+(Basic implementation - can be extended)
+
+```yaml
+edges:
+  - from: "planner"
+    to: "executor"
+    condition: "should_execute"
+    default: "reviewer"
+```
+
+### Tips
+
+1. **Clear Agent Roles**: Give each agent a specific, focused responsibility
+2. **Signal Completion**: Have agents end messages with clear signals (e.g., "COMPLETE")
+3. **Tool Distribution**: Assign tools strategically - not all agents need all tools
+4. **Test Incrementally**: Start with 2 agents, then add more
+5. **Use Examples**: Check workflow_example.yaml and workflow_example.json for templates
+
+### Troubleshooting
+
+**Workflow not loading:**
+- Check YAML/JSON syntax (use a validator)
+- Ensure entry_point matches an agent name
+- Verify all agent names in edges exist
+
+**Agents not using tools:**
+- Check tool names match exactly (case-sensitive)
+- Ensure tools are loaded (don't use --no-tools)
+- Verify tool names with --debug
+
+**Poor coordination:**
+- Refine system prompts with clear instructions
+- Add explicit completion signals
+- Test agents individually first
+
 ## Interactive Commands
 
 While chatting, you can use these commands:
@@ -488,6 +742,18 @@ python chat.py --model gpt-4
 ### Example 5: Without Tools
 ```bash
 python chat.py --no-tools --model gpt-3.5-turbo
+```
+
+### Example 6: Multi-Agent Workflow
+```bash
+# Run the built-in example workflow
+python chat.py --workflow workflow_example.yaml --model gpt-4
+
+# Example interaction:
+# You: Plan and execute a morning routine
+# Planner Agent: Creates a detailed plan...
+# Executor Agent: Executes each step...
+# Reviewer Agent: Reviews the results...
 ```
 
 ## Supported Models

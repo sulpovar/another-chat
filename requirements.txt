@@ -5,6 +5,8 @@ langchain-litellm
 litellm
 python-dotenv
 tzdata
+pyyaml
+langgraph
 
 # MCP is OPTIONAL - only install if you want MCP server support
 # Requires Python 3.10+

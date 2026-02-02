@@ -39,6 +39,13 @@ except ImportError:
     def load_mcp_tools():
         return []
 
+# Try to import workflow loader
+try:
+    from workflow_loader import WorkflowLoader, LANGGRAPH_AVAILABLE
+except ImportError:
+    LANGGRAPH_AVAILABLE = False
+    WorkflowLoader = None
+
 
 # ============================================================================
 # DEBUG CALLBACK HANDLER
@@ -449,7 +456,7 @@ def convert_to_langchain_messages(messages: List[Dict]):
     return langchain_messages
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False):
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False, workflow_file: str = None):
     """Main chat loop with specified history mode."""
 
     # Initialize debug callback handler if needed
@@ -492,6 +499,23 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
         else:
             print("No MCP tools loaded\n")
 
+    # Load workflow if specified
+    workflow_loader = None
+    if workflow_file:
+        if not LANGGRAPH_AVAILABLE:
+            print("Error: LangGraph is not installed. Install with: pip install langgraph")
+            sys.exit(1)
+
+        try:
+            print(f"\nLoading workflow from: {workflow_file}")
+            workflow_loader = WorkflowLoader(llm, tools)
+            workflow_loader.load_from_file(workflow_file)
+            print(f"✓ Workflow loaded successfully")
+            print(f"  └─ {len(workflow_loader.agents)} agent(s) configured\n")
+        except Exception as e:
+            print(f"Error loading workflow: {e}")
+            sys.exit(1)
+
     # Create agent executor (works with or without tools)
     try:
         # Create prompt template
@@ -526,6 +550,9 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     print("\n" + "=" * 80)
     print("CLI CHAT APPLICATION")
     print("=" * 80)
+    print(f"Mode: {'Workflow' if workflow_loader else 'Standard Agent'}")
+    if workflow_loader:
+        print(f"  └─ {len(workflow_loader.agents)} agent(s) in workflow")
     print(f"History Mode: {history_mode.upper()}")
     print(f"Model: {model}")
     print(f"Built-in Tools: {'Yes' if enable_tools else 'No'}")
@@ -621,8 +648,18 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
 
                     print("\n" + "⚡" * 40 + "\n")
 
-                # Use agent executor (works with or without tools)
-                if agent_executor:
+                # Use workflow if available, otherwise use agent executor
+                if workflow_loader:
+                    # Execute workflow
+                    result_state = workflow_loader.invoke(user_input)
+                    # Extract final message from workflow
+                    final_messages = result_state.get("messages", [])
+                    if final_messages:
+                        assistant_message = final_messages[-1].content
+                    else:
+                        assistant_message = "Workflow completed with no output."
+                elif agent_executor:
+                    # Use standard agent executor
                     result = agent_executor.invoke(
                         {
                             "input": user_input,
@@ -697,6 +734,8 @@ Examples:
   python chat.py --debug     # Enable debug logging of LLM calls
   python chat.py --debug2    # Enable deep LLM wrapper debugging (very verbose)
   python chat.py --debug3    # Log messages before agent executor invocation
+  python chat.py --workflow workflow_example.yaml  # Run multi-agent workflow
+  python chat.py --workflow my_agents.json --model gpt-4  # Custom workflow
         """
     )
 
@@ -759,6 +798,11 @@ Examples:
         help="Enable debug3 mode to log messages right before agent executor invocation"
     )
 
+    parser.add_argument(
+        "--workflow",
+        help="Path to workflow configuration file (JSON or YAML) for multi-agent systems"
+    )
+
     args = parser.parse_args()
 
     # Load system prompt from file if specified
@@ -796,7 +840,8 @@ Examples:
         enable_mcp=not args.no_mcp,
         debug=args.debug,
         debug2=args.debug2,
-        debug3=args.debug3
+        debug3=args.debug3,
+        workflow_file=args.workflow
     )
 
 
