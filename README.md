@@ -10,7 +10,7 @@ A feature-rich command-line chat application built with Python, LangChain, and L
   - **Selective History**: Interactively pick and choose which messages to include
 
 - **LiteLLM Integration**: Works with 100+ LLM providers (OpenAI, Anthropic, Cohere, etc.)
-- **Built-in Time & Calendar Tools**: Assistant can access real-time date/time information and perform calendar calculations
+- **Built-in Tools**: Assistant can access time/calendar tools and write files
 - **MCP (Model Context Protocol) Support**: Connect to external tool servers for file systems, GitHub, databases, web search, and more
 - **LangGraph Multi-Agent Workflows**: Define and run complex multi-agent systems with custom workflows
 - **Persistent History**: Automatically saves conversation history to a local file
@@ -270,9 +270,9 @@ python chat.py --mode selective
 # - Press Enter for no history
 ```
 
-## Built-in Time & Calendar Tools
+## Built-in Tools
 
-The assistant has access to powerful time and calendar tools that it can use automatically when needed:
+The assistant has access to powerful time, calendar, and file tools that it can use automatically when needed:
 
 ### Available Tools
 
@@ -295,6 +295,12 @@ The assistant has access to powerful time and calendar tools that it can use aut
 5. **add_days_to_date(date, days)** - Add or subtract days from a date
    - Example: "What date is 30 days from now?"
    - Example: "What was the date 7 days before 2024-01-15?"
+
+6. **write_to_file(file_path, content)** - Write content to a file
+   - Example: "Write this text to notes.txt: Hello World"
+   - Example: "Save the meeting notes to documents/meeting.md"
+   - Creates parent directories if needed
+   - Overwrites existing files
 
 ### Using Tools
 
@@ -398,7 +404,7 @@ python chat.py  # MCP servers load automatically if mcp package is installed
 The app will run normally without MCP support. You'll see:
 ```
 Built-in Tools: Yes
-  └─ 5 time & calendar tools
+  └─ 6 time, calendar & file tools
 MCP Tools: No
 ```
 

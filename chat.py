@@ -308,6 +308,36 @@ def add_days_to_date(date_str: str, days: int) -> str:
         return f"Error calculating new date: {str(e)}"
 
 
+@tool
+def write_to_file(file_path: str, content: str) -> str:
+    """
+    Write content to a file. Creates the file if it doesn't exist, overwrites if it does.
+
+    Args:
+        file_path: Path to the file to write (relative or absolute)
+        content: Content to write to the file
+
+    Returns:
+        Success or error message
+    """
+    try:
+        path = Path(file_path)
+
+        # Create parent directories if they don't exist
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Write content to file
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(content)
+
+        file_size = path.stat().st_size
+        return f"Successfully wrote {file_size} bytes to {file_path}"
+    except PermissionError:
+        return f"Error: Permission denied to write to {file_path}"
+    except Exception as e:
+        return f"Error writing to file: {str(e)}"
+
+
 # List of all available tools
 AVAILABLE_TOOLS = [
     get_current_time,
@@ -315,6 +345,7 @@ AVAILABLE_TOOLS = [
     calculate_date_difference,
     get_calendar_month,
     add_days_to_date,
+    write_to_file,
 ]
 
 
@@ -557,7 +588,7 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     print(f"Model: {model}")
     print(f"Built-in Tools: {'Yes' if enable_tools else 'No'}")
     if enable_tools:
-        print(f"  └─ {len(AVAILABLE_TOOLS)} time & calendar tools")
+        print(f"  └─ {len(AVAILABLE_TOOLS)} time, calendar & file tools")
     print(f"MCP Tools: {'Yes' if mcp_tools else 'No'}")
     if mcp_tools:
         print(f"  └─ {len(mcp_tools)} tool(s) from MCP servers")
@@ -713,12 +744,13 @@ History Modes:
   selective  - Interactively choose which messages to include in context
 
 Built-in Tools:
-  The assistant has access to time and calendar tools including:
+  The assistant has access to time, calendar, and file tools including:
   - get_current_time: Get current time in any timezone
   - get_date_info: Get details about any date
   - calculate_date_difference: Calculate days between dates
   - get_calendar_month: Display calendar for any month
   - add_days_to_date: Add/subtract days from a date
+  - write_to_file: Write content to a file (creates/overwrites)
 
 MCP (Model Context Protocol):
   Connect to external tool servers via MCP protocol.
