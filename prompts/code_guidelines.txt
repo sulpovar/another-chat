@@ -1,0 +1,7 @@
+Follow these coding guidelines:
+- Use clear, descriptive variable names
+- Add comments for complex logic
+- Follow PEP 8 style guide for Python
+- Write unit tests for all functions
+- Handle errors gracefully with try-except
+- Use type hints where appropriate

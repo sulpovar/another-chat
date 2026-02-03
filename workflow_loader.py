@@ -4,8 +4,19 @@ LangGraph workflow loader for defining and loading agentic workflows from JSON/Y
 
 import json
 import yaml
+import re
 from pathlib import Path
-from typing import Dict, Any, List, Optional, TypedDict
+from typing import Dict, Any, List, Optional, Union
+
+try:
+    from typing import TypedDict
+except ImportError:
+    try:
+        from typing_extensions import TypedDict
+    except ImportError:
+        # Fallback for very old Python versions
+        TypedDict = dict
+
 from langchain.schema import HumanMessage, AIMessage
 
 try:
@@ -49,6 +60,9 @@ class WorkflowLoader:
         """
         Load workflow configuration from JSON or YAML file.
 
+        Supports file references using {{file:path/to/file.txt}} syntax.
+        File paths are relative to the workflow configuration file.
+
         Args:
             file_path: Path to configuration file (.json or .yaml/.yml)
         """
@@ -66,7 +80,63 @@ class WorkflowLoader:
             else:
                 raise ValueError(f"Unsupported file format: {path.suffix}. Use .json, .yaml, or .yml")
 
+        # Process file references in the configuration
+        config = self._process_file_references(config, path.parent)
+
         self._build_workflow(config)
+
+    def _process_file_references(self, obj: Any, base_path: Path) -> Any:
+        """
+        Recursively process file references in configuration.
+
+        Supports syntax: {{file:path/to/file.txt}}
+        File paths are relative to base_path.
+
+        Args:
+            obj: Configuration object (dict, list, or string)
+            base_path: Base directory for resolving relative file paths
+
+        Returns:
+            Processed object with file references replaced
+        """
+        if isinstance(obj, dict):
+            # Process dictionary recursively
+            return {key: self._process_file_references(value, base_path) for key, value in obj.items()}
+
+        elif isinstance(obj, list):
+            # Process list recursively
+            return [self._process_file_references(item, base_path) for item in obj]
+
+        elif isinstance(obj, str):
+            # Look for file references in string
+            # Pattern: {{file:path/to/file.txt}}
+            pattern = r'\{\{file:([^}]+)\}\}'
+
+            def replace_file_ref(match):
+                file_path = match.group(1).strip()
+                full_path = base_path / file_path
+
+                try:
+                    with open(full_path, 'r', encoding='utf-8') as f:
+                        content = f.read()
+                    return content
+                except FileNotFoundError:
+                    raise FileNotFoundError(
+                        f"Referenced file not found: {full_path}\n"
+                        f"(referenced as {{{{file:{file_path}}}}})"
+                    )
+                except Exception as e:
+                    raise RuntimeError(
+                        f"Error reading file {full_path}: {e}\n"
+                        f"(referenced as {{{{file:{file_path}}}}})"
+                    )
+
+            # Replace all file references in the string
+            return re.sub(pattern, replace_file_ref, obj)
+
+        else:
+            # Return other types as-is (numbers, booleans, None)
+            return obj
 
     def _build_workflow(self, config: Dict[str, Any]) -> None:
         """

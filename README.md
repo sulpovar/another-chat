@@ -683,6 +683,93 @@ edges:
     default: "reviewer"
 ```
 
+#### Loading Content from External Files
+
+You can load content from external text files using the `{{file:path}}` syntax. This is useful for:
+- Keeping workflow configurations clean and manageable
+- Reusing prompts across multiple workflows
+- Storing long system prompts separately
+- Sharing prompt libraries
+
+**Syntax:**
+```
+{{file:relative/path/to/file.txt}}
+```
+
+File paths are relative to the workflow configuration file location.
+
+**Example:**
+
+Create a prompt file:
+```bash
+# prompts/planner_system.txt
+You are an expert planning agent with deep expertise in task decomposition.
+
+Your responsibilities:
+1. Break down complex tasks into actionable steps
+2. Identify dependencies
+3. Create structured plans
+
+End with "PLAN COMPLETE".
+```
+
+Reference it in your workflow:
+```yaml
+agents:
+  - name: "planner"
+    role: "Planning Agent"
+    # Load entire system prompt from file
+    system_prompt: "{{file:prompts/planner_system.txt}}"
+    tools: []
+```
+
+**Mixing Inline and File Content:**
+
+You can combine inline text with file references:
+```yaml
+agents:
+  - name: "reviewer"
+    role: "Code Reviewer"
+    system_prompt: |
+      You are a code reviewer.
+
+      Follow these guidelines:
+      {{file:prompts/code_guidelines.txt}}
+
+      Review Process:
+      1. Check for bugs
+      2. Evaluate style
+      3. Suggest improvements
+
+      End with "REVIEW COMPLETE".
+    tools: []
+```
+
+**Multiple File References:**
+
+Include multiple files in one prompt:
+```yaml
+system_prompt: |
+  {{file:prompts/role.txt}}
+
+  Coding Standards:
+  {{file:prompts/coding_standards.txt}}
+
+  Review Checklist:
+  {{file:prompts/review_checklist.txt}}
+```
+
+**Example Workflow with File References:**
+
+See [workflow_with_files.yaml](workflow_with_files.yaml) and [workflow_mixed_content.yaml](workflow_mixed_content.yaml) for complete examples.
+
+**Benefits:**
+- **Reusability**: Share prompts across workflows
+- **Maintainability**: Update prompts in one place
+- **Organization**: Separate concerns (structure vs content)
+- **Collaboration**: Team members can work on prompts independently
+- **Version Control**: Track prompt changes separately
+
 ### Tips
 
 1. **Clear Agent Roles**: Give each agent a specific, focused responsibility
@@ -707,6 +794,12 @@ edges:
 - Refine system prompts with clear instructions
 - Add explicit completion signals
 - Test agents individually first
+
+**File reference errors:**
+- Ensure file paths are relative to the workflow config file
+- Check file exists and is readable
+- Verify file encoding is UTF-8
+- Look for typos in `{{file:path}}` syntax (double curly braces required)
 
 ## Interactive Commands
 
