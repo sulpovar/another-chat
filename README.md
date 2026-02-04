@@ -13,6 +13,7 @@ A feature-rich command-line chat application built with Python, LangChain, and L
 - **Built-in Tools**: Assistant can access time/calendar tools and write files
 - **MCP (Model Context Protocol) Support**: Connect to external tool servers for file systems, GitHub, databases, web search, and more
 - **LangGraph Multi-Agent Workflows**: Define and run complex multi-agent systems with custom workflows
+- **Non-Interactive Mode**: One-shot execution for scripting and automation
 - **Persistent History**: Automatically saves conversation history to a local file
 - **Interactive Commands**: Built-in commands for managing chat and history
 - **System Prompts**: Customize assistant behavior with system prompts
@@ -111,6 +112,50 @@ python chat.py --debug --debug2 --debug3
 # Run a multi-agent workflow
 python chat.py --workflow workflow_example.yaml --model gpt-4
 ```
+
+### Non-Interactive / Scripting Mode
+
+The application supports non-interactive mode for scripting and automation:
+
+```bash
+# Send a single message and exit
+python chat.py --message "What time is it in Tokyo?" --one-shot
+
+# Short form with -m
+python chat.py -m "What is 2 + 2?" --one-shot
+
+# Load message from a file
+python chat.py --message-file query.txt --one-shot
+
+# Suppress startup banner for cleaner output
+python chat.py --message "Hello" --no-banner --one-shot
+
+# Redirect output to a file
+python chat.py --message-file input.txt --no-banner --one-shot > output.txt
+
+# Combine with other options
+python chat.py -m "Explain Python decorators" --one-shot --no-banner --mode none --model gpt-4
+
+# Use in a shell script
+echo "What is the capital of France?" | python chat.py --message-file /dev/stdin --one-shot --no-banner
+```
+
+**Key Flags:**
+- `--message` or `-m`: Provide the message directly as an argument
+- `--message-file`: Load the message from a file
+- `--one-shot`: Exit immediately after getting the response (non-interactive)
+- `--no-banner`: Suppress the startup banner for cleaner output
+
+**Exit Codes:**
+- `0`: Success
+- `1`: Error occurred during processing
+
+**Use Cases:**
+- Shell scripts and automation
+- CI/CD pipelines
+- Batch processing of queries
+- Integration with other tools
+- Quick one-off questions without starting interactive mode
 
 ### Debug Modes
 

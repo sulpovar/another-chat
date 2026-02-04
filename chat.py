@@ -487,7 +487,7 @@ def convert_to_langchain_messages(messages: List[Dict]):
     return langchain_messages
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False, workflow_file: str = None):
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False, workflow_file: str = None, initial_message: str = None, show_banner: bool = True, one_shot: bool = False):
     """Main chat loop with specified history mode."""
 
     # Initialize debug callback handler if needed
@@ -578,54 +578,66 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
         print("Falling back to basic chat mode.\n")
         agent_executor = None
 
-    print("\n" + "=" * 80)
-    print("CLI CHAT APPLICATION")
-    print("=" * 80)
-    print(f"Mode: {'Workflow' if workflow_loader else 'Standard Agent'}")
-    if workflow_loader:
-        print(f"  └─ {len(workflow_loader.agents)} agent(s) in workflow")
-    print(f"History Mode: {history_mode.upper()}")
-    print(f"Model: {model}")
-    print(f"Built-in Tools: {'Yes' if enable_tools else 'No'}")
-    if enable_tools:
-        print(f"  └─ {len(AVAILABLE_TOOLS)} time, calendar & file tools")
-    print(f"MCP Tools: {'Yes' if mcp_tools else 'No'}")
-    if mcp_tools:
-        print(f"  └─ {len(mcp_tools)} tool(s) from MCP servers")
+    if show_banner:
+        print("\n" + "=" * 80)
+        print("CLI CHAT APPLICATION")
+        print("=" * 80)
+        print(f"Mode: {'Workflow' if workflow_loader else 'Standard Agent'}")
+        if workflow_loader:
+            print(f"  └─ {len(workflow_loader.agents)} agent(s) in workflow")
+        print(f"History Mode: {history_mode.upper()}")
+        print(f"Model: {model}")
+        print(f"Built-in Tools: {'Yes' if enable_tools else 'No'}")
+        if enable_tools:
+            print(f"  └─ {len(AVAILABLE_TOOLS)} time, calendar & file tools")
+        print(f"MCP Tools: {'Yes' if mcp_tools else 'No'}")
+        if mcp_tools:
+            print(f"  └─ {len(mcp_tools)} tool(s) from MCP servers")
 
-    # Check if LangSmith tracing is enabled
-    langsmith_enabled = os.getenv("LANGCHAIN_TRACING_V2", "false").lower() == "true"
-    langsmith_project = os.getenv("LANGCHAIN_PROJECT", "default")
-    if langsmith_enabled:
-        print(f"LangSmith Tracing: Enabled (Project: {langsmith_project})")
-    else:
-        print("LangSmith Tracing: Disabled")
+        # Check if LangSmith tracing is enabled
+        langsmith_enabled = os.getenv("LANGCHAIN_TRACING_V2", "false").lower() == "true"
+        langsmith_project = os.getenv("LANGCHAIN_PROJECT", "default")
+        if langsmith_enabled:
+            print(f"LangSmith Tracing: Enabled (Project: {langsmith_project})")
+        else:
+            print("LangSmith Tracing: Disabled")
 
-    print(f"Debug Mode: {'Enabled' if debug else 'Disabled'}")
-    print(f"Debug2 Mode (LLM Wrapper): {'Enabled' if debug2 else 'Disabled'}")
-    print(f"Debug3 Mode (Pre-Invocation): {'Enabled' if debug3 else 'Disabled'}")
+        print(f"Debug Mode: {'Enabled' if debug else 'Disabled'}")
+        print(f"Debug2 Mode (LLM Wrapper): {'Enabled' if debug2 else 'Disabled'}")
+        print(f"Debug3 Mode (Pre-Invocation): {'Enabled' if debug3 else 'Disabled'}")
 
-    print("\nCommands:")
-    print("  /exit or /quit - Exit the chat")
-    print("  /clear - Clear chat history")
-    print("  /history - Display chat history")
-    print("=" * 80 + "\n")
+        print("\nCommands:")
+        print("  /exit or /quit - Exit the chat")
+        print("  /clear - Clear chat history")
+        print("  /history - Display chat history")
+        print("=" * 80 + "\n")
 
     # Handle selective history mode
     selected_history = []
-    if history_mode == "selective":
+    if history_mode == "selective" and not initial_message:
+        # Only do interactive selection if not in one-shot mode
         selected_history = select_history_messages(history)
         if selected_history:
             print(f"\nIncluding {len(selected_history)} message(s) in context.\n")
     elif history_mode == "full":
         selected_history = history.get_messages()
-        if selected_history:
+        if selected_history and show_banner:
             print(f"\nIncluding full history ({len(selected_history)} messages).\n")
+
+    # Track if this is the first iteration (for initial_message handling)
+    first_iteration = True
 
     while True:
         try:
             # Get user input
-            user_input = input("You: ").strip()
+            if first_iteration and initial_message:
+                # Use the provided initial message
+                user_input = initial_message
+                if show_banner:
+                    print(f"You: {user_input}")
+                first_iteration = False
+            else:
+                user_input = input("You: ").strip()
 
             if not user_input:
                 continue
@@ -646,7 +658,8 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
                 continue
 
             # Get AI response
-            print("\nAssistant: ", end="", flush=True)
+            if show_banner:
+                print("\nAssistant: ", end="", flush=True)
 
             try:
                 # Build chat history based on history mode
@@ -715,15 +728,22 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
                 if history_mode == "full":
                     selected_history = history.get_messages()
                 # For selective mode, optionally add new exchange to selected history
-                elif history_mode == "selective":
+                elif history_mode == "selective" and not one_shot:
                     # Ask if user wants to include this exchange in context
                     include = input("\nInclude this exchange in context? (y/n, default=y): ").strip().lower()
                     if include != "n":
                         selected_history.append({"role": "user", "content": user_input, "timestamp": datetime.now().isoformat()})
                         selected_history.append({"role": "assistant", "content": assistant_message, "timestamp": datetime.now().isoformat()})
 
+                # Exit if one-shot mode is enabled
+                if one_shot:
+                    sys.exit(0)
+
             except Exception as e:
                 print(f"Error getting response: {e}\n")
+                # Exit with error code in one-shot mode
+                if one_shot:
+                    sys.exit(1)
 
         except KeyboardInterrupt:
             print("\n\nGoodbye!\n")
@@ -768,6 +788,12 @@ Examples:
   python chat.py --debug3    # Log messages before agent executor invocation
   python chat.py --workflow workflow_example.yaml  # Run multi-agent workflow
   python chat.py --workflow my_agents.json --model gpt-4  # Custom workflow
+
+Non-interactive/Scripting Mode:
+  python chat.py --message "What time is it in Tokyo?" --one-shot
+  python chat.py -m "Summarize this" --no-banner --one-shot
+  python chat.py --message-file query.txt --one-shot > response.txt
+  python chat.py --message-file input.txt --no-banner --one-shot --mode none
         """
     )
 
@@ -835,6 +861,28 @@ Examples:
         help="Path to workflow configuration file (JSON or YAML) for multi-agent systems"
     )
 
+    parser.add_argument(
+        "--message", "-m",
+        help="Initial message to send (for non-interactive mode)"
+    )
+
+    parser.add_argument(
+        "--message-file",
+        help="Path to file containing initial message to send"
+    )
+
+    parser.add_argument(
+        "--no-banner",
+        action="store_true",
+        help="Suppress startup banner/header"
+    )
+
+    parser.add_argument(
+        "--one-shot",
+        action="store_true",
+        help="Exit immediately after processing first message (useful for scripting)"
+    )
+
     args = parser.parse_args()
 
     # Load system prompt from file if specified
@@ -857,11 +905,34 @@ Examples:
             print(f"Error reading system prompt file: {e}")
             sys.exit(1)
 
+    # Load initial message from file if specified
+    initial_message = args.message
+    if args.message_file:
+        try:
+            with open(args.message_file, 'r', encoding='utf-8') as f:
+                file_message = f.read().strip()
+
+            if initial_message:
+                # Both --message and --message-file provided
+                if not args.no_banner:
+                    print(f"Warning: Both --message and --message-file provided. Using --message-file.")
+
+            initial_message = file_message
+            if not args.no_banner:
+                print(f"Loaded message from: {args.message_file}\n")
+        except FileNotFoundError:
+            print(f"Error: Message file not found: {args.message_file}")
+            sys.exit(1)
+        except Exception as e:
+            print(f"Error reading message file: {e}")
+            sys.exit(1)
+
     # Clear history if requested
     if args.clear_history:
         history = ChatHistory()
         history.clear_history()
-        print("Chat history cleared.\n")
+        if not args.no_banner:
+            print("Chat history cleared.\n")
 
     # Start chat loop
     chat_loop(
@@ -873,7 +944,10 @@ Examples:
         debug=args.debug,
         debug2=args.debug2,
         debug3=args.debug3,
-        workflow_file=args.workflow
+        workflow_file=args.workflow,
+        initial_message=initial_message,
+        show_banner=not args.no_banner,
+        one_shot=args.one_shot
     )
 
 
