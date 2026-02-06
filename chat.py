@@ -705,9 +705,12 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
                 # Use workflow if available, otherwise use agent executor
                 if workflow_loader:
                     # Execute workflow
+                    print(f"[DEBUG] Starting workflow execution with input: {user_input[:100]}", flush=True)
                     result_state = workflow_loader.invoke(user_input)
+                    print(f"[DEBUG] Workflow completed, extracting messages", flush=True)
                     # Extract final message from workflow
                     final_messages = result_state.get("messages", [])
+                    print(f"[DEBUG] Got {len(final_messages)} messages", flush=True)
                     if final_messages:
                         assistant_message = final_messages[-1].content
                     else:

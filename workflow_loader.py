@@ -9,18 +9,20 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional, Union
 
 try:
-    from typing import TypedDict
+    from typing import TypedDict, Annotated
 except ImportError:
     try:
-        from typing_extensions import TypedDict
+        from typing_extensions import TypedDict, Annotated
     except ImportError:
         # Fallback for very old Python versions
         TypedDict = dict
+        Annotated = None
 
 from langchain_core.messages import HumanMessage, AIMessage
 
 try:
     from langgraph.graph import StateGraph, END
+    from langgraph.graph.message import add_messages
     from langgraph.prebuilt import ToolNode
     LANGGRAPH_AVAILABLE = True
 except ImportError:
@@ -28,13 +30,26 @@ except ImportError:
     StateGraph = None
     ToolNode = None
     END = None
+    add_messages = None
 
+
+def update_current_agent(left: str, right: str) -> str:
+    """Reducer for current_agent - just use the latest value."""
+    return right if right else left
+
+def update_workflow_context(left: Dict[str, Any], right: Dict[str, Any]) -> Dict[str, Any]:
+    """Reducer for workflow_context - merge dictionaries."""
+    if not left:
+        return right
+    if not right:
+        return left
+    return {**left, **right}
 
 class AgentState(TypedDict):
     """State structure for multi-agent workflows."""
-    messages: List[Any]
-    current_agent: str
-    workflow_context: Dict[str, Any]
+    messages: Annotated[List[Any], add_messages]
+    current_agent: Annotated[str, update_current_agent]
+    workflow_context: Annotated[Dict[str, Any], update_workflow_context]
 
 
 class WorkflowLoader:
@@ -271,8 +286,13 @@ class WorkflowLoader:
                 mapping
             )
 
-        # Compile workflow
-        self.workflow = workflow.compile()
+        # Compile workflow with recursion limit to prevent infinite loops
+        self.workflow = workflow.compile(
+            checkpointer=None,
+            interrupt_before=None,
+            interrupt_after=None,
+            debug=False
+        )
 
     def _create_agent_node(self, agent_config: Dict[str, Any]) -> callable:
         """Create an agent node function."""
@@ -290,38 +310,74 @@ class WorkflowLoader:
 
         def agent_node(state: AgentState) -> AgentState:
             """Execute agent."""
+            print(f"[AGENT] Executing agent: {agent_name}")
             messages = state["messages"]
-
-            # Create agent-specific prompt with system message
-            from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-            from langchain.agents import create_tool_calling_agent, AgentExecutor
-
-            prompt = ChatPromptTemplate.from_messages([
-                ("system", system_prompt),
-                MessagesPlaceholder(variable_name="messages"),
-                ("human", "{input}"),
-                MessagesPlaceholder(variable_name="agent_scratchpad"),
-            ])
-
-            # Create agent
-            agent = create_tool_calling_agent(self.llm, agent_tools, prompt)
-            agent_executor = AgentExecutor(agent=agent, tools=agent_tools, verbose=False)
 
             # Get last user message
             last_message = messages[-1] if messages else HumanMessage(content="")
             user_input = last_message.content if hasattr(last_message, 'content') else str(last_message)
+            print(f"[AGENT] Input: {user_input[:100]}")
 
-            # Execute agent
-            result = agent_executor.invoke({
-                "input": user_input,
-                "messages": messages[:-1] if len(messages) > 1 else []
-            })
+            # Create prompt with system message and conversation history
+            from langchain_core.messages import SystemMessage
 
-            # Add agent response to messages
-            response = AIMessage(content=result["output"])
+            print(f"[AGENT] Building message list...")
+            # Build the full message list for the LLM using proper Message objects
+            llm_messages = [SystemMessage(content=system_prompt)]
+
+            # Add conversation history (excluding the last message which we'll add as user input)
+            for msg in messages[:-1]:
+                llm_messages.append(msg)
+
+            # Add the current user input
+            llm_messages.append(HumanMessage(content=user_input))
+            print(f"[AGENT] Built {len(llm_messages)} messages for LLM")
+
+            # If agent has tools, bind them to the LLM
+            if agent_tools:
+                print(f"[AGENT] Binding {len(agent_tools)} tools to LLM")
+                llm_with_tools = self.llm.bind_tools(agent_tools)
+                print(f"[AGENT] Invoking LLM with tools...")
+                response_msg = llm_with_tools.invoke(llm_messages)
+                print(f"[AGENT] Got LLM response")
+
+                # Handle tool calls if present
+                if hasattr(response_msg, 'tool_calls') and response_msg.tool_calls:
+                    # Execute tool calls
+                    tool_results = []
+                    for tool_call in response_msg.tool_calls:
+                        tool_name = tool_call.get('name')
+                        tool_args = tool_call.get('args', {})
+
+                        # Find and execute the tool
+                        for tool in agent_tools:
+                            if tool.name == tool_name:
+                                try:
+                                    result = tool.invoke(tool_args)
+                                    tool_results.append(f"Tool {tool_name} result: {result}")
+                                except Exception as e:
+                                    tool_results.append(f"Tool {tool_name} error: {str(e)}")
+                                break
+
+                    # If we executed tools, get final response with tool results
+                    if tool_results:
+                        llm_messages.append(AIMessage(content=response_msg.content))
+                        llm_messages.append(HumanMessage(content="Tool results:\n" + "\n".join(tool_results)))
+                        final_response = self.llm.invoke(llm_messages)
+                        response = AIMessage(content=final_response.content)
+                    else:
+                        response = AIMessage(content=response_msg.content)
+                else:
+                    response = AIMessage(content=response_msg.content)
+            else:
+                # No tools, just invoke LLM directly
+                print(f"[AGENT] No tools, invoking LLM directly...")
+                response_msg = self.llm.invoke(llm_messages)
+                print(f"[AGENT] Got LLM response: {response_msg.content[:100]}")
+                response = AIMessage(content=response_msg.content)
 
             return {
-                "messages": messages + [response],
+                "messages": [response],
                 "current_agent": agent_name,
                 "workflow_context": state.get("workflow_context", {})
             }
@@ -337,20 +393,44 @@ class WorkflowLoader:
             last_message = messages[-1] if messages else None
 
             if not last_message:
-                # Return first condition as default
-                return edges[0].get("condition", "END")
+                # Check if there's a task_complete condition, if so return that
+                for edge in edges:
+                    if edge.get("condition") == "task_complete":
+                        print(f"[ROUTER] No message, routing to: task_complete")
+                        return "task_complete"
+                # Otherwise return first condition
+                result = edges[0].get("condition", "END")
+                print(f"[ROUTER] No message, routing to: {result}")
+                return result
 
             content = last_message.content.lower() if hasattr(last_message, 'content') else ""
+            print(f"[ROUTER] Evaluating message: {content[:100]}")
 
             # Evaluate each condition in order
             for edge in edges:
                 condition = edge.get("condition")
 
                 if self._evaluate_condition(condition, content, state):
+                    print(f"[ROUTER] Condition matched: {condition}")
                     return condition
 
-            # If no condition matches, return first condition as default
-            return edges[0].get("condition", "END")
+            # If no condition matches, check if there's a completion condition or context condition
+            # This provides better defaults for simple queries
+            for edge in edges:
+                condition = edge.get("condition")
+                if condition == "task_complete":
+                    # For simple queries with no special keywords, assume task is complete
+                    print(f"[ROUTER] No match, defaulting to: task_complete")
+                    return "task_complete"
+                elif condition == "task_requires_context":
+                    # Fallback to context agent for general queries
+                    print(f"[ROUTER] No match, defaulting to: task_requires_context")
+                    return "task_requires_context"
+
+            # Last resort: return first condition
+            result = edges[0].get("condition", "END")
+            print(f"[ROUTER] No match, last resort: {result}")
+            return result
 
         return router
 
@@ -455,8 +535,11 @@ class WorkflowLoader:
             "workflow_context": initial_state or {}
         }
 
-        # Execute workflow
-        result = self.workflow.invoke(state)
+        # Execute workflow with recursion limit to prevent infinite loops
+        result = self.workflow.invoke(
+            state,
+            config={"recursion_limit": 10}  # Limit to 10 agent executions
+        )
 
         return result
 
