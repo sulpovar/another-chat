@@ -20,8 +20,18 @@ from typing import List, Dict
 from zoneinfo import ZoneInfo
 
 from langchain_litellm import ChatLiteLLM
-from langchain.schema import HumanMessage, AIMessage, SystemMessage
-from langchain.agents import AgentExecutor, create_tool_calling_agent
+from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+try:
+    from langchain.agents import AgentExecutor, create_tool_calling_agent
+except ImportError:
+    # Newer langchain versions have different API
+    try:
+        from langchain.agents import create_agent as create_tool_calling_agent
+        # AgentExecutor is not available in newer versions
+        AgentExecutor = None
+    except ImportError:
+        create_tool_calling_agent = None
+        AgentExecutor = None
 from langchain.tools import tool
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.callbacks import BaseCallbackHandler

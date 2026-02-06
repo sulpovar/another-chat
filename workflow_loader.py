@@ -17,7 +17,7 @@ except ImportError:
         # Fallback for very old Python versions
         TypedDict = dict
 
-from langchain.schema import HumanMessage, AIMessage
+from langchain_core.messages import HumanMessage, AIMessage
 
 try:
     from langgraph.graph import StateGraph, END
@@ -197,13 +197,34 @@ class WorkflowLoader:
             # Default to first agent
             workflow.set_entry_point(agents_config[0]["name"])
 
-        # Group conditional edges by source node
+        # First pass: expand wildcard edges and skip START edges
+        expanded_edges = []
+        for edge_config in edges_config:
+            from_node = edge_config["from"]
+
+            # Skip edges from "START" - entry point is already set
+            if from_node == "START":
+                print(f"skipping START edge (entry point already set): START -> {edge_config['to']}")
+                continue
+
+            # Expand wildcard edges to all agent nodes
+            if from_node == "*":
+                print(f"expanding wildcard edge: * [{edge_config.get('condition')}] -> {edge_config['to']}")
+                for agent_config in agents_config:
+                    agent_name = agent_config["name"]
+                    agent_edge = edge_config.copy()
+                    agent_edge["from"] = agent_name
+                    expanded_edges.append(agent_edge)
+                    print(f"  - {agent_name} [{edge_config.get('condition')}] -> {edge_config['to']}")
+            else:
+                expanded_edges.append(edge_config)
+
+        # Second pass: group edges by type and source node
         conditional_edges_by_node = {}
         regular_edges = []
 
-        for edge_config in edges_config:
+        for edge_config in expanded_edges:
             from_node = edge_config["from"]
-            to_node = edge_config["to"]
             condition = edge_config.get("condition")
 
             if condition:
