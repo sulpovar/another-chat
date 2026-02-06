@@ -197,25 +197,58 @@ class WorkflowLoader:
             # Default to first agent
             workflow.set_entry_point(agents_config[0]["name"])
 
-        # Add edges
+        # Group conditional edges by source node
+        conditional_edges_by_node = {}
+        regular_edges = []
+
         for edge_config in edges_config:
             from_node = edge_config["from"]
             to_node = edge_config["to"]
             condition = edge_config.get("condition")
 
+            if condition:
+                # Group conditional edges by source node
+                if from_node not in conditional_edges_by_node:
+                    conditional_edges_by_node[from_node] = []
+                conditional_edges_by_node[from_node].append(edge_config)
+            else:
+                # Regular edge
+                regular_edges.append(edge_config)
+
+        # Add regular edges
+        for edge_config in regular_edges:
+            from_node = edge_config["from"]
+            to_node = edge_config["to"]
+
             if to_node == "END":
                 to_node = END
 
-            if condition:
-                # Conditional edge
-                workflow.add_conditional_edges(
-                    from_node,
-                    self._create_router(condition, edge_config),
-                    edge_config.get("mapping", {})
-                )
-            else:
-                # Regular edge
-                workflow.add_edge(from_node, to_node)
+            print(f"adding edge: {from_node} -> {to_node}")
+            workflow.add_edge(from_node, to_node)
+
+        # Add conditional edges (grouped by source node)
+        for from_node, edges in conditional_edges_by_node.items():
+            print(f"adding conditional edges from: {from_node} with {len(edges)} conditions")
+            for edge in edges:
+                print(f"  - condition: {edge.get('condition')} -> {edge['to']}")
+
+            # Create combined router and mapping
+            router_func = self._create_combined_router(edges)
+
+            # Build mapping of condition names to target nodes
+            mapping = {}
+            for edge in edges:
+                condition_name = edge.get("condition")
+                to_node = edge["to"]
+                if to_node == "END":
+                    to_node = END
+                mapping[condition_name] = to_node
+
+            workflow.add_conditional_edges(
+                from_node,
+                router_func,
+                mapping
+            )
 
         # Compile workflow
         self.workflow = workflow.compile()
@@ -274,8 +307,83 @@ class WorkflowLoader:
 
         return agent_node
 
+    def _create_combined_router(self, edges: List[Dict[str, Any]]) -> callable:
+        """Create a combined routing function for multiple conditional edges from the same node."""
+
+        def router(state: AgentState) -> str:
+            """Route to next agent based on conditions."""
+            messages = state["messages"]
+            last_message = messages[-1] if messages else None
+
+            if not last_message:
+                # Return first condition as default
+                return edges[0].get("condition", "END")
+
+            content = last_message.content.lower() if hasattr(last_message, 'content') else ""
+
+            # Evaluate each condition in order
+            for edge in edges:
+                condition = edge.get("condition")
+
+                if self._evaluate_condition(condition, content, state):
+                    return condition
+
+            # If no condition matches, return first condition as default
+            return edges[0].get("condition", "END")
+
+        return router
+
+    def _evaluate_condition(self, condition: str, content: str, state: AgentState) -> bool:
+        """Evaluate a routing condition."""
+        # Task type conditions
+        if condition == "task_requires_planning":
+            return "plan" in content or "design" in content or "architecture" in content
+
+        elif condition == "task_requires_context":
+            return "context" in content or "understand" in content or "analyze" in content
+
+        elif condition == "task_is_bug_fix":
+            return "bug" in content or "fix" in content or "error" in content or "debug" in content
+
+        elif condition == "task_is_testing":
+            return "test" in content or "verify" in content or "validate" in content
+
+        elif condition == "task_is_documentation":
+            return "document" in content or "doc" in content or "readme" in content
+
+        elif condition == "task_complete":
+            return "complete" in content or "done" in content or "finish" in content
+
+        # Testing flow conditions
+        elif condition == "all_tests_passed":
+            return "pass" in content or "success" in content
+
+        elif condition == "tests_failed":
+            return "fail" in content or "error" in content
+
+        # Review conditions
+        elif condition == "review_approved":
+            return "approve" in content or "looks good" in content or "lgtm" in content
+
+        elif condition == "needs_changes":
+            return "change" in content or "modify" in content or "update" in content
+
+        # Execution conditions
+        elif condition == "command_execution_needed":
+            return "run" in content or "execute" in content or "command" in content
+
+        # Generic conditions
+        elif condition == "should_continue":
+            return "continue" in content and not ("finish" in content or "done" in content)
+
+        elif condition == "should_execute":
+            return "execute" in content or "run" in content
+
+        # Default: condition not recognized
+        return False
+
     def _create_router(self, condition: str, edge_config: Dict[str, Any]) -> callable:
-        """Create a routing function for conditional edges."""
+        """Create a routing function for conditional edges (legacy, kept for compatibility)."""
 
         def router(state: AgentState) -> str:
             """Route to next agent based on condition."""
