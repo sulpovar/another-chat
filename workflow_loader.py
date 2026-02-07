@@ -299,6 +299,17 @@ class WorkflowLoader:
         agent_name = agent_config["name"]
         system_prompt = agent_config.get("system_prompt", f"You are {agent_name}")
 
+        # Get agent-specific model or use default
+        agent_model_name = agent_config.get("model")
+
+        # Create agent-specific LLM if model is specified, otherwise use default
+        if agent_model_name:
+            from langchain_litellm import ChatLiteLLM
+            agent_llm = ChatLiteLLM(model=agent_model_name, temperature=0.7)
+        else:
+            agent_llm = self.llm
+            agent_model_name = "default"
+
         # Escape curly braces in system prompt
         system_prompt = system_prompt.replace("{", "{{").replace("}", "}}")
 
@@ -310,7 +321,7 @@ class WorkflowLoader:
 
         def agent_node(state: AgentState) -> AgentState:
             """Execute agent."""
-            print(f"[AGENT] Executing agent: {agent_name}")
+            print(f"[AGENT] Executing agent: {agent_name} (model: {agent_model_name})")
             messages = state["messages"]
 
             # Get last user message
@@ -336,7 +347,7 @@ class WorkflowLoader:
             # If agent has tools, bind them to the LLM
             if agent_tools:
                 print(f"[AGENT] Binding {len(agent_tools)} tools to LLM")
-                llm_with_tools = self.llm.bind_tools(agent_tools)
+                llm_with_tools = agent_llm.bind_tools(agent_tools)
                 print(f"[AGENT] Invoking LLM with tools...")
                 response_msg = llm_with_tools.invoke(llm_messages)
                 print(f"[AGENT] Got LLM response")
@@ -363,7 +374,7 @@ class WorkflowLoader:
                     if tool_results:
                         llm_messages.append(AIMessage(content=response_msg.content))
                         llm_messages.append(HumanMessage(content="Tool results:\n" + "\n".join(tool_results)))
-                        final_response = self.llm.invoke(llm_messages)
+                        final_response = agent_llm.invoke(llm_messages)
                         response = AIMessage(content=final_response.content)
                     else:
                         response = AIMessage(content=response_msg.content)
@@ -372,7 +383,7 @@ class WorkflowLoader:
             else:
                 # No tools, just invoke LLM directly
                 print(f"[AGENT] No tools, invoking LLM directly...")
-                response_msg = self.llm.invoke(llm_messages)
+                response_msg = agent_llm.invoke(llm_messages)
                 print(f"[AGENT] Got LLM response: {response_msg.content[:100]}")
                 response = AIMessage(content=response_msg.content)
 
