@@ -480,6 +480,11 @@ class WorkflowLoader:
         elif condition == "should_execute":
             return "execute" in content or "run" in content
 
+        elif condition == "start_process":
+            # For starting a process - matches when NOT a test result or success message
+            return not ("test passed" in content or "test failed" in content or
+                       "success" in content or "completed successfully" in content)
+
         # Default: condition not recognized
         return False
 

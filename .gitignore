@@ -25,7 +25,11 @@ workflow_*.yaml
 workflow_*.yml
 workflow_*.json
 !workflow_example.yaml
+!workflow_example.yml
 !workflow_example.json
+!workflow_test*.yaml
+!workflow_test*.yml
+!workflow_test*.json
 
 # IDE
 .vscode/

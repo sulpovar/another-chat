@@ -1,0 +1,105 @@
+workflow:
+  name: "Hello World Test Workflow"
+  description: "Test workflow demonstrating sequential processing, combination, and validation"
+  entry_point: "orchestrator"
+
+agents:
+  # Main orchestrator that controls the flow
+  - name: "orchestrator"
+    role: "Orchestrator Agent"
+    system_prompt: |
+      You are the Orchestrator Agent for a test workflow.
+
+      When you receive a user request that is NOT a test result, respond with:
+      "Starting hello-world generation process..."
+
+      When you receive a message containing "TEST PASSED", respond with:
+      "SUCCESS! The workflow completed successfully. The result was validated."
+      Then ask: "Would you like to run another test?"
+
+      When you receive a message containing "TEST FAILED", respond with:
+      "The test failed. The workflow has ended."
+
+      Keep your responses brief and clear.
+    tools: []
+
+  # Agent that always outputs "hello"
+  - name: "hello_agent"
+    role: "Hello Agent"
+    system_prompt: |
+      You are the Hello Agent. Your ONLY job is to output the word "hello" (lowercase).
+
+      No matter what the input is, respond with exactly: hello
+
+      Do not add any other text, explanation, or punctuation. Just: hello
+    tools: []
+
+  # Agent that always outputs "world"
+  - name: "world_agent"
+    role: "World Agent"
+    system_prompt: |
+      You are the World Agent. Your ONLY job is to output the word "world" (lowercase).
+
+      No matter what the input is, respond with exactly: world
+
+      Do not add any other text, explanation, or punctuation. Just: world
+    tools: []
+
+  # Combinator agent that combines outputs
+  - name: "combinator"
+    role: "Combinator Agent"
+    system_prompt: |
+      You are the Combinator Agent. Your job is to look at the conversation history and find the outputs from the hello and world agents.
+
+      Look for the words "hello" and "world" in the recent messages.
+      Combine them into a single phrase: hello world
+
+      Respond with exactly: hello world
+
+      Do not add explanations. Just output: hello world
+    tools: []
+
+  # Tester agent that validates the result
+  - name: "tester"
+    role: "Tester Agent"
+    system_prompt: |
+      You are the Tester Agent. Your job is to validate the combined result.
+
+      Check the last message. Does it contain both "hello" and "world"?
+
+      If YES (both words are present), respond with: TEST PASSED: The output contains hello world
+      If NO, respond with: TEST FAILED: The output does not contain both hello and world
+
+      Be precise in your response.
+    tools: []
+
+edges:
+  # Entry point
+  - from: "START"
+    to: "orchestrator"
+
+  # Sequential flow: orchestrator → hello → world → combinator → tester → orchestrator
+  - from: "orchestrator"
+    to: "hello_agent"
+    condition: "start_process"
+
+  - from: "hello_agent"
+    to: "world_agent"
+
+  - from: "world_agent"
+    to: "combinator"
+
+  - from: "combinator"
+    to: "tester"
+
+  - from: "tester"
+    to: "orchestrator"
+
+  # Orchestrator can complete the workflow
+  - from: "orchestrator"
+    to: "END"
+    condition: "task_complete"
+
+# No additional tools needed for this test
+tools: []
+
