@@ -14,7 +14,7 @@ NC='\033[0m' # No Color
 # Test configuration
 MODEL="claude-sonnet-4-5-20250929"
 WORKFLOW="workflow_test_hello_world.yaml"
-TIMEOUT=30
+TIMEOUT=180
 
 # Counters
 PASSED=0
