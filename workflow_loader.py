@@ -327,6 +327,11 @@ class WorkflowLoader:
             # Get last user message
             last_message = messages[-1] if messages else HumanMessage(content="")
             user_input = last_message.content if hasattr(last_message, 'content') else str(last_message)
+
+            # Handle empty or whitespace-only input (API limitation)
+            if not user_input or not user_input.strip():
+                user_input = "[empty input]"
+
             print(f"[AGENT] Input: {user_input[:100]}")
 
             # Create prompt with system message and conversation history
@@ -464,7 +469,8 @@ class WorkflowLoader:
             return "document" in content or "doc" in content or "readme" in content
 
         elif condition == "task_complete":
-            return "complete" in content or "done" in content or "finish" in content
+            return ("complete" in content or "done" in content or "finish" in content or
+                   "error:" in content or "failed:" in content)
 
         # Testing flow conditions
         elif condition == "all_tests_passed":
@@ -492,9 +498,11 @@ class WorkflowLoader:
             return "execute" in content or "run" in content
 
         elif condition == "start_process":
-            # For starting a process - matches when NOT a test result or success message
+            # For starting a process - matches when NOT a test result or completion message
             return not ("test passed" in content or "test failed" in content or
-                       "success" in content or "completed successfully" in content)
+                       "success" in content or "completed successfully" in content or
+                       "complete" in content or "done" in content or "finish" in content or
+                       "error:" in content or "failed:" in content)
 
         # Default: condition not recognized
         return False
