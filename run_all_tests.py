@@ -45,6 +45,7 @@ def main():
     results = []
     modules = [
         ("tests.unit.test_workflow_unit", "Unit Tests - Core Functionality"),
+        ("tests.unit.test_copilot_integration", "Unit Tests - Copilot Integration"),
         ("tests.integration.test_multi_model_integration", "Integration Tests - Multi-Model Workflow"),
         ("tests.integration.test_hello_world_integration", "Integration Tests - Hello World Workflow"),
     ]

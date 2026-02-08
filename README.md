@@ -1016,6 +1016,15 @@ If you see deprecation warnings, make sure you've installed the latest dependenc
 pip install -U -r requirements.txt
 ```
 
+## Documentation
+
+Additional documentation is available for specific features:
+
+- **[COPILOT_INTEGRATION.md](COPILOT_INTEGRATION.md)** - Complete guide to GitHub Copilot integration and Microsoft Copilot alternatives
+- **[MULTI_MODEL_README.md](MULTI_MODEL_README.md)** - Per-agent model selection for workflows (use different models for different agents)
+- **[TESTING_README.md](TESTING_README.md)** - Complete test suite documentation (38 tests covering unit and integration testing)
+- **[TOOL_DESCRIPTIONS.md](TOOL_DESCRIPTIONS.md)** - Built-in tool documentation (time, calendar, file operations)
+
 ## Tips
 
 1. **Token Management**: Use `--mode none` or `--mode selective` for long conversations to manage token usage
@@ -1025,6 +1034,8 @@ pip install -U -r requirements.txt
 3. **System Prompts**: Experiment with different system prompts to get better results for specific tasks
 
 4. **Selective Mode**: In selective mode, after each exchange, you're asked if you want to include it in the context going forward
+
+5. **GitHub Copilot**: Use `--model github-copilot` to leverage GitHub Copilot integration (requires langchain-github-copilot package)
 
 ## License
 

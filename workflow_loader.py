@@ -20,6 +20,14 @@ except ImportError:
 
 from langchain_core.messages import HumanMessage, AIMessage
 
+# Try to import GitHub Copilot support
+try:
+    from langchain_github_copilot import ChatGitHubCopilot
+    GITHUB_COPILOT_AVAILABLE = True
+except ImportError:
+    GITHUB_COPILOT_AVAILABLE = False
+    ChatGitHubCopilot = None
+
 try:
     from langgraph.graph import StateGraph, END
     from langgraph.graph.message import add_messages
@@ -304,8 +312,18 @@ class WorkflowLoader:
 
         # Create agent-specific LLM if model is specified, otherwise use default
         if agent_model_name:
-            from langchain_litellm import ChatLiteLLM
-            agent_llm = ChatLiteLLM(model=agent_model_name, temperature=0.7)
+            # Check if user specified GitHub Copilot
+            if agent_model_name.lower() in ['github-copilot', 'copilot', 'gh-copilot']:
+                if not GITHUB_COPILOT_AVAILABLE:
+                    raise ImportError(
+                        "langchain-github-copilot is not installed. "
+                        "Install with: pip install langchain-github-copilot"
+                    )
+                agent_llm = ChatGitHubCopilot(temperature=0.7)
+                print(f"[WORKFLOW] Agent '{agent_name}' using GitHub Copilot")
+            else:
+                from langchain_litellm import ChatLiteLLM
+                agent_llm = ChatLiteLLM(model=agent_model_name, temperature=0.7)
         else:
             agent_llm = self.llm
             agent_model_name = "default"

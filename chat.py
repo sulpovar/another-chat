@@ -21,6 +21,14 @@ from zoneinfo import ZoneInfo
 
 from langchain_litellm import ChatLiteLLM
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
+
+# Try to import GitHub Copilot support
+try:
+    from langchain_github_copilot import ChatGitHubCopilot
+    GITHUB_COPILOT_AVAILABLE = True
+except ImportError:
+    GITHUB_COPILOT_AVAILABLE = False
+    ChatGitHubCopilot = None
 try:
     from langchain.agents import AgentExecutor, create_tool_calling_agent
 except ImportError:
@@ -505,9 +513,22 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
     if debug:
         callbacks.append(DebugCallbackHandler())
 
-    # Initialize chat model with LiteLLM
+    # Initialize chat model
     try:
-        llm = ChatLiteLLM(model=model, temperature=0.7)
+        # Check if user wants to use GitHub Copilot
+        if model.lower() in ['github-copilot', 'copilot', 'gh-copilot']:
+            if not GITHUB_COPILOT_AVAILABLE:
+                print("Error: langchain-github-copilot is not installed.")
+                print("Install with: pip install langchain-github-copilot")
+                print("\nNote: You'll also need to set up a GitHub Token.")
+                print("See: https://pypi.org/project/langchain-github-copilot/")
+                sys.exit(1)
+
+            print("Using GitHub Copilot integration...")
+            llm = ChatGitHubCopilot(temperature=0.7)
+        else:
+            # Use LiteLLM for all other models
+            llm = ChatLiteLLM(model=model, temperature=0.7)
 
         # Wrap LLM with debug wrapper if debug2 is enabled
         if debug2:
@@ -519,6 +540,7 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
         print("\nMake sure you have set the appropriate API key in your environment.")
         print("For OpenAI: export OPENAI_API_KEY='your-key'")
         print("For Anthropic: export ANTHROPIC_API_KEY='your-key'")
+        print("For GitHub Copilot: Set up your GitHub Token (expires after 25 minutes)")
         sys.exit(1)
 
     # Initialize history
