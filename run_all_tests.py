@@ -10,15 +10,16 @@ import unittest
 from io import StringIO
 
 
-def run_test_module(module_name, description):
+def run_test_module(module_path, description):
     """Run tests from a specific module."""
     print(f"\n{'='*70}")
     print(f"  {description}")
     print('='*70)
 
     try:
-        # Import the module
-        module = __import__(module_name)
+        # Import the module from tests directory
+        import importlib
+        module = importlib.import_module(module_path)
 
         # Load tests
         loader = unittest.TestLoader()
@@ -30,7 +31,7 @@ def run_test_module(module_name, description):
 
         return result
     except Exception as e:
-        print(f"Error running {module_name}: {e}")
+        print(f"Error running {module_path}: {e}")
         return None
 
 
@@ -43,9 +44,9 @@ def main():
 
     results = []
     modules = [
-        ("test_workflow_unit", "Unit Tests - Core Functionality"),
-        ("test_multi_model_integration", "Integration Tests - Multi-Model Workflow"),
-        ("test_hello_world_integration", "Integration Tests - Hello World Workflow"),
+        ("tests.unit.test_workflow_unit", "Unit Tests - Core Functionality"),
+        ("tests.integration.test_multi_model_integration", "Integration Tests - Multi-Model Workflow"),
+        ("tests.integration.test_hello_world_integration", "Integration Tests - Hello World Workflow"),
     ]
 
     # Run each test module
@@ -64,7 +65,7 @@ def main():
     total_failed = 0
     total_errors = 0
 
-    for module_name, result in results:
+    for module_path, result in results:
         tests = result.testsRun
         passed = tests - len(result.failures) - len(result.errors)
         failed = len(result.failures)
@@ -75,6 +76,8 @@ def main():
         total_failed += failed
         total_errors += errors
 
+        # Extract display name from module path
+        module_name = module_path.split('.')[-1]
         status = "✓ PASS" if (failed + errors) == 0 else "✗ FAIL"
         print(f"\n{module_name}:")
         print(f"  Status: {status}")

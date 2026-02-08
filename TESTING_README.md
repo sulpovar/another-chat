@@ -4,9 +4,21 @@ This document describes the complete test suite for the workflow system.
 
 ## Test Structure
 
-The test suite consists of three types of tests:
+The test suite consists of three types of tests organized into separate directories:
 
-### 1. Unit Tests (`test_workflow_unit.py`)
+```
+tests/
+├── __init__.py
+├── unit/
+│   ├── __init__.py
+│   └── test_workflow_unit.py
+└── integration/
+    ├── __init__.py
+    ├── test_multi_model_integration.py
+    └── test_hello_world_integration.py
+```
+
+### 1. Unit Tests (`tests/unit/test_workflow_unit.py`)
 Fast-running tests that verify core functionality without running full workflows.
 
 **Tests:**
@@ -19,7 +31,7 @@ Fast-running tests that verify core functionality without running full workflows
 **Total:** 15 tests
 **Run time:** ~3 seconds
 
-### 2. Multi-Model Integration Tests (`test_multi_model_integration.py`)
+### 2. Multi-Model Integration Tests (`tests/integration/test_multi_model_integration.py`)
 End-to-end tests verifying per-agent model selection.
 
 **Tests:**
@@ -34,7 +46,7 @@ End-to-end tests verifying per-agent model selection.
 **Total:** 7 tests
 **Run time:** ~140 seconds
 
-### 3. Hello World Integration Tests (`test_hello_world_integration.py`)
+### 3. Hello World Integration Tests (`tests/integration/test_hello_world_integration.py`)
 End-to-end tests verifying input validation and workflow processing.
 
 **Positive Tests (Valid Inputs):**
@@ -65,29 +77,38 @@ python run_all_tests.py
 
 #### Unit Tests Only
 ```bash
-python test_workflow_unit.py
+python tests/unit/test_workflow_unit.py
+# or
+python -m tests.unit.test_workflow_unit
 ```
 
 #### Multi-Model Integration Tests Only
 ```bash
-python test_multi_model_integration.py
+python tests/integration/test_multi_model_integration.py
+# or
+python -m tests.integration.test_multi_model_integration
 ```
 
 #### Hello World Integration Tests Only
 ```bash
-python test_hello_world_integration.py
+python tests/integration/test_hello_world_integration.py
+# or
+python -m tests.integration.test_hello_world_integration
 ```
 
 ### Run Specific Test Cases
 ```bash
 # Run a specific test class
-python -m unittest test_workflow_unit.TestStateReducers
+python -m unittest tests.unit.test_workflow_unit.TestStateReducers
 
 # Run a specific test method
-python -m unittest test_workflow_unit.TestStateReducers.test_update_current_agent
+python -m unittest tests.unit.test_workflow_unit.TestStateReducers.test_update_current_agent
 
-# Run all tests in a module with verbose output
-python -m unittest test_workflow_unit -v
+# Run all unit tests with verbose output
+python -m unittest tests.unit.test_workflow_unit -v
+
+# Run all integration tests
+python -m unittest discover tests/integration -v
 ```
 
 ## Legacy Shell Scripts
@@ -232,8 +253,11 @@ The empty string test is skipped because Anthropic's API rejects empty message c
 ## Adding New Tests
 
 ### Adding Unit Tests
-Add to `test_workflow_unit.py`:
+Create a new file in `tests/unit/` or add to `test_workflow_unit.py`:
 ```python
+# tests/unit/test_new_feature.py
+import unittest
+
 class TestNewFeature(unittest.TestCase):
     def test_something(self):
         # Your test here
@@ -241,13 +265,18 @@ class TestNewFeature(unittest.TestCase):
 ```
 
 ### Adding Integration Tests
-Add to appropriate integration test file:
+Create a new file in `tests/integration/` or add to existing test file:
 ```python
-class TestNewWorkflow(TestHelloWorldWorkflow):
+# tests/integration/test_new_workflow.py
+import unittest
+
+class TestNewWorkflow(unittest.TestCase):
     def test_new_feature(self):
         output = self.run_workflow("test input")
         self.assertIn("expected output", output)
 ```
+
+Don't forget to add new test modules to `run_all_tests.py` in the modules list.
 
 ## Test Best Practices
 
