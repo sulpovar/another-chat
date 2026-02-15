@@ -580,7 +580,7 @@ class WorkflowLoader:
         # Execute workflow with recursion limit to prevent infinite loops
         result = self.workflow.invoke(
             state,
-            config={"recursion_limit": 10}  # Limit to 10 agent executions
+            config={"recursion_limit": 30}  # Limit to 30 agent executions
         )
 
         return result
