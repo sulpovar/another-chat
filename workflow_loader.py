@@ -556,13 +556,14 @@ class WorkflowLoader:
 
         return router
 
-    def invoke(self, user_input: str, initial_state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    def invoke(self, user_input: str, initial_state: Optional[Dict[str, Any]] = None, callbacks: List = None) -> Dict[str, Any]:
         """
         Execute the workflow with user input.
 
         Args:
             user_input: User's input message
             initial_state: Optional initial state
+            callbacks: Optional callbacks for debugging/tracing
 
         Returns:
             Final state after workflow execution
@@ -577,11 +578,14 @@ class WorkflowLoader:
             "workflow_context": initial_state or {}
         }
 
+        # Build config with recursion limit and optional callbacks
+        config = {"recursion_limit": 30}  # Limit to 30 agent executions
+        if callbacks:
+            config["callbacks"] = callbacks
+            print(f"[DEBUG] Passing {len(callbacks)} callback(s) to workflow execution")
+
         # Execute workflow with recursion limit to prevent infinite loops
-        result = self.workflow.invoke(
-            state,
-            config={"recursion_limit": 30}  # Limit to 30 agent executions
-        )
+        result = self.workflow.invoke(state, config=config)
 
         return result
 

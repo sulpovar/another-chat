@@ -728,7 +728,7 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
                 if workflow_loader:
                     # Execute workflow
                     print(f"[DEBUG] Starting workflow execution with input: {user_input[:100]}", flush=True)
-                    result_state = workflow_loader.invoke(user_input)
+                    result_state = workflow_loader.invoke(user_input, callbacks=callbacks if callbacks else None)
                     print(f"[DEBUG] Workflow completed, extracting messages", flush=True)
                     # Extract final message from workflow
                     final_messages = result_state.get("messages", [])
