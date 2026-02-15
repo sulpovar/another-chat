@@ -505,7 +505,69 @@ def convert_to_langchain_messages(messages: List[Dict]):
     return langchain_messages
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False, workflow_file: str = None, initial_message: str = None, show_banner: bool = True, one_shot: bool = False):
+def load_workflow_state(state_file: str) -> Dict:
+    """Load workflow state from file."""
+    if not os.path.exists(state_file):
+        return {}
+
+    try:
+        with open(state_file, 'r') as f:
+            state_data = json.load(f)
+
+        # Convert saved messages back to LangChain message objects
+        if "messages" in state_data:
+            messages = []
+            for msg in state_data["messages"]:
+                msg_type = msg.get("type", "human")
+                content = msg.get("content", "")
+
+                if msg_type == "human":
+                    messages.append(HumanMessage(content=content))
+                elif msg_type == "ai":
+                    messages.append(AIMessage(content=content))
+                elif msg_type == "system":
+                    messages.append(SystemMessage(content=content))
+
+            state_data["messages"] = messages
+
+        return state_data
+    except Exception as e:
+        print(f"[WARNING] Failed to load workflow state from {state_file}: {e}")
+        return {}
+
+
+def save_workflow_state(state_file: str, state: Dict):
+    """Save workflow state to file."""
+    try:
+        # Convert LangChain messages to serializable format
+        state_data = {}
+
+        if "messages" in state:
+            messages = []
+            for msg in state["messages"]:
+                if isinstance(msg, HumanMessage):
+                    messages.append({"type": "human", "content": msg.content})
+                elif isinstance(msg, AIMessage):
+                    messages.append({"type": "ai", "content": msg.content})
+                elif isinstance(msg, SystemMessage):
+                    messages.append({"type": "system", "content": msg.content})
+            state_data["messages"] = messages
+
+        if "current_agent" in state:
+            state_data["current_agent"] = state["current_agent"]
+
+        if "workflow_context" in state:
+            state_data["workflow_context"] = state["workflow_context"]
+
+        with open(state_file, 'w') as f:
+            json.dump(state_data, f, indent=2)
+
+        print(f"[DEBUG] Workflow state saved to {state_file}")
+    except Exception as e:
+        print(f"[WARNING] Failed to save workflow state to {state_file}: {e}")
+
+
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False, workflow_file: str = None, workflow_state_file: str = None, history_file: str = None, initial_message: str = None, show_banner: bool = True, one_shot: bool = False):
     """Main chat loop with specified history mode."""
 
     # Initialize debug callback handler if needed
@@ -544,7 +606,7 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
         sys.exit(1)
 
     # Initialize history
-    history = ChatHistory()
+    history = ChatHistory(history_file=history_file or ".chat_history.json")
 
     # Build tools list
     tools = []
@@ -726,10 +788,42 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
 
                 # Use workflow if available, otherwise use agent executor
                 if workflow_loader:
+                    # Build initial state from chat history (like regular agents)
+                    initial_state = {
+                        "messages": chat_history.copy(),  # Use chat history for messages
+                        "workflow_context": {}
+                    }
+
+                    # Load workflow_context from workflow state file if available
+                    # (workflow_context is workflow-specific data, not chat messages)
+                    if workflow_state_file:
+                        previous_state = load_workflow_state(workflow_state_file)
+                        if previous_state:
+                            initial_state["workflow_context"] = previous_state.get("workflow_context", {})
+                            if debug:
+                                print(f"[DEBUG] Loaded workflow context from {workflow_state_file}")
+
+                    if debug:
+                        print(f"[DEBUG] Starting workflow with {len(initial_state['messages'])} previous messages")
+
                     # Execute workflow
                     print(f"[DEBUG] Starting workflow execution with input: {user_input[:100]}", flush=True)
-                    result_state = workflow_loader.invoke(user_input, callbacks=callbacks if callbacks else None)
+                    result_state = workflow_loader.invoke(
+                        user_input,
+                        initial_state=initial_state,
+                        callbacks=callbacks if callbacks else None
+                    )
                     print(f"[DEBUG] Workflow completed, extracting messages", flush=True)
+
+                    # Save workflow_context back to state file
+                    # (messages are saved to chat history, not workflow state)
+                    if workflow_state_file:
+                        state_to_save = {
+                            "workflow_context": result_state.get("workflow_context", {}),
+                            "current_agent": result_state.get("current_agent", "")
+                        }
+                        save_workflow_state(workflow_state_file, state_to_save)
+
                     # Extract final message from workflow
                     final_messages = result_state.get("messages", [])
                     print(f"[DEBUG] Got {len(final_messages)} messages", flush=True)
@@ -897,6 +991,16 @@ Non-interactive/Scripting Mode:
     )
 
     parser.add_argument(
+        "--workflow-state-file",
+        help="Path to file for persisting workflow state between runs (default: .workflow_state.json)"
+    )
+
+    parser.add_argument(
+        "--history-file",
+        help="Path to chat history file (default: .chat_history.json)"
+    )
+
+    parser.add_argument(
         "--message", "-m",
         help="Initial message to send (for non-interactive mode)"
     )
@@ -964,10 +1068,15 @@ Non-interactive/Scripting Mode:
 
     # Clear history if requested
     if args.clear_history:
-        history = ChatHistory()
+        history = ChatHistory(history_file=args.history_file or ".chat_history.json")
         history.clear_history()
         if not args.no_banner:
             print("Chat history cleared.\n")
+
+    # Set default workflow state file if workflow is used but state file not specified
+    workflow_state_file = args.workflow_state_file
+    if args.workflow and not workflow_state_file:
+        workflow_state_file = ".workflow_state.json"
 
     # Start chat loop
     chat_loop(
@@ -980,6 +1089,8 @@ Non-interactive/Scripting Mode:
         debug2=args.debug2,
         debug3=args.debug3,
         workflow_file=args.workflow,
+        workflow_state_file=workflow_state_file,
+        history_file=args.history_file,
         initial_message=initial_message,
         show_banner=not args.no_banner,
         one_shot=args.one_shot

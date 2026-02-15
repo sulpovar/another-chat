@@ -571,12 +571,23 @@ class WorkflowLoader:
         if not self.workflow:
             raise RuntimeError("No workflow loaded. Call load_from_file() first.")
 
-        # Initialize state
-        state = {
-            "messages": [HumanMessage(content=user_input)],
-            "current_agent": "",
-            "workflow_context": initial_state or {}
-        }
+        # Initialize state from previous state or create fresh
+        if initial_state and "messages" in initial_state:
+            # Continue from previous state - append new user message to existing messages
+            messages = initial_state.get("messages", [])
+            messages.append(HumanMessage(content=user_input))
+            state = {
+                "messages": messages,
+                "current_agent": initial_state.get("current_agent", ""),
+                "workflow_context": initial_state.get("workflow_context", {})
+            }
+        else:
+            # Fresh state - start new conversation
+            state = {
+                "messages": [HumanMessage(content=user_input)],
+                "current_agent": "",
+                "workflow_context": initial_state.get("workflow_context", {}) if initial_state else {}
+            }
 
         # Build config with recursion limit and optional callbacks
         config = {"recursion_limit": 30}  # Limit to 30 agent executions
