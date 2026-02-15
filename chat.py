@@ -370,10 +370,11 @@ AVAILABLE_TOOLS = [
 class ChatHistory:
     """Manages chat history storage and retrieval."""
 
-    def __init__(self, history_file: str = ".chat_history.json"):
+    def __init__(self, history_file: str = ".chat_history.json", load_existing: bool = True):
         self.history_file = Path(history_file)
         self.messages: List[Dict] = []
-        self.load_history()
+        if load_existing:
+            self.load_history()
 
     def load_history(self):
         """Load chat history from file."""
@@ -567,7 +568,7 @@ def save_workflow_state(state_file: str, state: Dict):
         print(f"[WARNING] Failed to save workflow state to {state_file}: {e}")
 
 
-def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False, workflow_file: str = None, workflow_state_file: str = None, history_file: str = None, initial_message: str = None, show_banner: bool = True, one_shot: bool = False):
+def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: str = None, enable_tools: bool = True, enable_mcp: bool = True, debug: bool = False, debug2: bool = False, debug3: bool = False, workflow_file: str = None, workflow_state_file: str = None, history_file: str = None, fresh_history: bool = False, fresh_state: bool = False, initial_message: str = None, show_banner: bool = True, one_shot: bool = False):
     """Main chat loop with specified history mode."""
 
     # Initialize debug callback handler if needed
@@ -606,7 +607,12 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
         sys.exit(1)
 
     # Initialize history
-    history = ChatHistory(history_file=history_file or ".chat_history.json")
+    history = ChatHistory(
+        history_file=history_file or ".chat_history.json",
+        load_existing=not fresh_history
+    )
+    if fresh_history and show_banner:
+        print("[INFO] Starting with fresh history (--fresh-history)\n")
 
     # Build tools list
     tools = []
@@ -796,12 +802,14 @@ def chat_loop(history_mode: str, model: str = "gpt-3.5-turbo", system_prompt: st
 
                     # Load workflow_context from workflow state file if available
                     # (workflow_context is workflow-specific data, not chat messages)
-                    if workflow_state_file:
+                    if workflow_state_file and not fresh_state:
                         previous_state = load_workflow_state(workflow_state_file)
                         if previous_state:
                             initial_state["workflow_context"] = previous_state.get("workflow_context", {})
                             if debug:
                                 print(f"[DEBUG] Loaded workflow context from {workflow_state_file}")
+                    elif fresh_state and debug:
+                        print(f"[DEBUG] Starting with fresh workflow state (--fresh-state)")
 
                     if debug:
                         print(f"[DEBUG] Starting workflow with {len(initial_state['messages'])} previous messages")
@@ -1001,6 +1009,18 @@ Non-interactive/Scripting Mode:
     )
 
     parser.add_argument(
+        "--fresh-history",
+        action="store_true",
+        help="Start with fresh chat history (don't load existing, but still save new messages)"
+    )
+
+    parser.add_argument(
+        "--fresh-state",
+        action="store_true",
+        help="Start with fresh workflow state (don't load existing, but still save new state)"
+    )
+
+    parser.add_argument(
         "--message", "-m",
         help="Initial message to send (for non-interactive mode)"
     )
@@ -1091,6 +1111,8 @@ Non-interactive/Scripting Mode:
         workflow_file=args.workflow,
         workflow_state_file=workflow_state_file,
         history_file=args.history_file,
+        fresh_history=args.fresh_history,
+        fresh_state=args.fresh_state,
         initial_message=initial_message,
         show_banner=not args.no_banner,
         one_shot=args.one_shot
